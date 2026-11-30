@@ -700,7 +700,8 @@ func _build_viewmodel() -> void:
 			vm_lamp_mat = src.duplicate() as StandardMaterial3D
 			vm_lamp_mat.emission_enabled = true
 			vm_lamp_mat.emission_texture = src.albedo_texture
-			vm_lamp_mat.emission = Color("#ff9440")
+			vm_lamp_mat.emission = Color("#ffab60")
+			vm_lamp_mat.roughness = 0.72
 			mi.material_override = vm_lamp_mat
 	# the flame and the light sit in the globe
 	flame.reparent(vm_lamp, false)
@@ -715,7 +716,7 @@ func _build_viewmodel() -> void:
 	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	gm.no_depth_test = true
+	gm.no_depth_test = false
 	var grad := Gradient.new()
 	grad.colors = PackedColorArray([Color(1.0, 0.78, 0.4, 1.0), Color(1.0, 0.45, 0.1, 0.45), Color(0.6, 0.2, 0.0, 0.0)])
 	grad.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
@@ -726,7 +727,7 @@ func _build_viewmodel() -> void:
 	gt.fill_to = Vector2(0.5, 0.0)
 	gm.albedo_texture = gt
 	vm_glow.material_override = gm
-	vm_glow.position = flame.position + Vector3(0, 0.002, 0.01)
+	vm_glow.position = flame.position + Vector3(0, 0.002, 0.045)
 	vm_lamp.add_child(vm_glow)
 	light.reparent(vm_lamp, false)
 	light.position = flame.position + Vector3(0, 0, -0.04)
@@ -755,7 +756,7 @@ func _sway_viewmodel(delta: float) -> void:
 	vm_swing += vm_swing_v * delta
 	vm_lamp.rotation = Vector3(vm_swing, 0, vm_swing * 0.6 + sin(t * 0.9) * 0.02)
 	if vm_lamp_mat:
-		vm_lamp_mat.emission_energy_multiplier = 0.06 if game.effective() == Fog.Lantern.HOODED else 0.14 * light.light_energy / LIGHT[Fog.Lantern.NORMAL][1]
+		vm_lamp_mat.emission_energy_multiplier = 0.025 if game.effective() == Fog.Lantern.HOODED else 0.09 * light.light_energy / LIGHT[Fog.Lantern.NORMAL][1]
 		vm_glow.visible = game.effective() != Fog.Lantern.HOODED
 		vm_glow.scale = Vector3.ONE * (1.35 if game.effective() == Fog.Lantern.BRIGHT else 1.0) * clampf(light.light_energy / LIGHT[Fog.Lantern.NORMAL][1], 0.3, 1.4)
 	vm_hook.visible = (game.hook_wear > 0 or hook_clock < HOOK_ANIM_TIME) and not game.dead
@@ -1803,12 +1804,12 @@ func _build_hud() -> void:
 	var title := _label("ONE NIGHT", 17, UI.AMBER, UI.head())
 	title.position = Vector2(14, 7)
 	top.add_child(title)
-	letters_label = _label("", 14, UI.DIM, UI.head())
+	letters_label = _label("", 16, UI.TEXT, UI.head())
 	letters_label.position = Vector2(140, 10)
 	top.add_child(letters_label)
 	menu_button = _button("MENU", Vector2(UI_W - 92, 6), Vector2(80, 30), _open_menu, top)
-	menu_button.add_theme_font_size_override("font_size", 14)
-	top.add_child(_label("OIL", 14, UI.AMBER, UI.head()))
+	menu_button.add_theme_font_size_override("font_size", 16)
+	top.add_child(_label("OIL", 16, UI.AMBER, UI.head()))
 	top.get_child(-1).position = Vector2(14, 41)
 	oil_bar = Control.new()
 	oil_bar.position = Vector2(54, 44)
@@ -1816,14 +1817,14 @@ func _build_hud() -> void:
 	oil_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	oil_bar.draw.connect(_draw_oil)
 	top.add_child(oil_bar)
-	oil_count = _label("", 17, UI.AMBER, UI.head())
-	oil_count.position = Vector2(262, 38)
+	oil_count = _label("", 20, UI.AMBER, UI.head())
+	oil_count.position = Vector2(262, 36)
 	top.add_child(oil_count)
 	spill_label = _label("", 12, UI.BLOOD, UI.head())
 	spill_label.position = Vector2(190, 55)
 	spill_label.modulate.a = 0.0
 	top.add_child(spill_label)
-	dread_label = _label("DREAD", 14, UI.DIM, UI.head())
+	dread_label = _label("DREAD", 16, UI.TEXT, UI.head())
 	dread_label.position = Vector2(318, 41)
 	top.add_child(dread_label)
 	dread_bar = Control.new()
@@ -2063,18 +2064,23 @@ func _draw_sign(c: Control, kind: String, r: Rect2, col: Color) -> void:
 						c.draw_line(o + dv * (fh * 0.62), o + dv * (fh * 0.85), col, w * 0.8, true)
 
 
-## Oil: one notch per drop up to the starting 30; more than that and the bar glows.
+## Oil: twelve broad bands preserve the existing capacity, with a partial final band.
+## The exact amount is always the prominent numeric counter.
 func _draw_oil() -> void:
 	var w := oil_bar.size.x
 	var n: int = Night.START_OIL
-	var seg := w / n
+	const GROUPS := 12
+	var seg := w / GROUPS
+	var fraction := clampf(float(game.oil) / n, 0.0, 1.0)
 	oil_bar.draw_rect(Rect2(Vector2(-2, -2), oil_bar.size + Vector2(4, 4)), UI.BRASS_DIM, false, 1.0)
-	for i in n:
-		var on: bool = i < game.oil
-		var col := UI.AMBER if on else Color(0.13, 0.15, 0.2)
-		if on and game.oil > n:
-			col = Color(1.0, 0.86, 0.55)
-		oil_bar.draw_rect(Rect2(Vector2(i * seg + 0.5, 0), Vector2(seg - 1.5, oil_bar.size.y)), col)
+	for i in GROUPS:
+		var pos := Vector2(i * seg + 1.0, 0)
+		var size := Vector2(seg - 2.0, oil_bar.size.y)
+		oil_bar.draw_rect(Rect2(pos, size), Color(0.13, 0.15, 0.2))
+		var fill := clampf(fraction * GROUPS - i, 0.0, 1.0)
+		if fill > 0.0:
+			var col := Color(1.0, 0.86, 0.55) if game.oil > n else UI.AMBER
+			oil_bar.draw_rect(Rect2(pos, Vector2(size.x * fill, size.y)), col)
 
 
 ## Dread: a red bar with a notch at the halfway mark, where the flame starts lying.
@@ -2368,7 +2374,7 @@ func _refresh_hud() -> void:
 	letters_label.text = "·   LETTERS %d / %d" % [game.letters_read.size(), room.letters.size()]
 	oil_bar.queue_redraw()
 	dread_bar.queue_redraw()
-	dread_label.add_theme_color_override("font_color", UI.BLOOD if game.hallucinating() else UI.DIM)
+	dread_label.add_theme_color_override("font_color", Color("#ef7279") if game.hallucinating() else UI.TEXT)
 	var lines := {
 		Fog.Lantern.HOODED: "Hooded. Unseen, and blind. The dark gets into you.",
 		Fog.Lantern.NORMAL: "The lantern burns low: two paces of light.",
