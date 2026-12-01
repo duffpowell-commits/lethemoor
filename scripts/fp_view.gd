@@ -214,7 +214,7 @@ var pad_on := false                # the old move pad; off = swipes are the cont
 var menu_items := {}               # menu label (before any colon) -> button, for the capture
 var minimap: Control
 var map_rot := 0.0                  # the chart turns so what's ahead is up (unless NORTH UP)
-var map_north_up := false
+var map_north_up := true            # north up by default: a turning chart made dead ends read as ways out
 var end_screen: Control
 var record := {}                    # nights, bells rung, best grades, unlocks (record.gd; saved in user://)
 var deep_on := false                # DEEPER NIGHT picked on the title (only once it's unlocked)
@@ -2183,6 +2183,8 @@ func _draw_map() -> void:
 	var ink := Color(0.16, 0.1, 0.06)
 	var reach := int(ceil(MAP_R / c)) + 1
 	var h: Vector2i = game.hunter
+	# the paper is darkened where you know nothing, so the floor you've walked reads as a pale road
+	minimap.draw_circle(mid, MAP_R - 1.0, Color(0.1, 0.07, 0.04, 0.5))
 	for y in range(maxi(0, h.y - reach), mini(room.size.y, h.y + reach + 1)):
 		for x in range(maxi(0, h.x - reach), mini(room.size.x, h.x + reach + 1)):
 			var p := Vector2i(x, y)
@@ -2205,18 +2207,33 @@ func _draw_map() -> void:
 						edges.append(d)
 				if edges.is_empty():
 					continue
-				var hatch := Color(ink, 0.22 * fade)
+				_map_quad(Vector2(p), -0.02, Color(0.07, 0.045, 0.03, 0.88 * fade))   # stone: solid dark ink
+				var hatch := Color(0.45, 0.36, 0.24, 0.35 * fade)
 				for k in 3:
 					var t := 0.2 + 0.3 * k
 					minimap.draw_line(_map_xf(Vector2(p) + Vector2(t - 0.15, 0.9)), _map_xf(Vector2(p) + Vector2(t + 0.25, 0.1)), hatch, 1.0, true)
 				for d: Vector2i in edges:
 					var a2 := Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.5
 					var t2 := Vector2(-d.y, d.x) * 0.5
-					minimap.draw_line(_map_xf(a2 - t2), _map_xf(a2 + t2), Color(ink, 0.9 * fade), 2.0, true)
+					minimap.draw_line(_map_xf(a2 - t2), _map_xf(a2 + t2), Color(0.02, 0.01, 0.0, fade), 2.5, true)
 			else:
-				_map_quad(Vector2(p), -0.02, Color(0.86, 0.78, 0.6, 0.55 * fade))
+				# remembered floor: bright cream, so it stands off the darkened paper and the black walls
+				_map_quad(Vector2(p), -0.02, Color(0.95, 0.88, 0.7, 0.92 * fade))
 				if lit:
-					_map_quad(Vector2(p), -0.02, Color(1.0, 0.72, 0.32, 0.38 * fade))
+					_map_quad(Vector2(p), -0.02, Color(1.0, 0.72, 0.32, 0.45 * fade))
+				# an edge you haven't seen past yet: a dotted amber line (could be a way on, could be stone)
+				for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+					var n2 := p + d
+					if n2.x < 0 or n2.y < 0 or n2.x >= room.size.x or n2.y >= room.size.y:
+						continue
+					if fog.get_state(n2) != Fog.DARK:
+						continue
+					var a3 := Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.68   # just past the edge, on the dark paper
+					var t3 := Vector2(-d.y, d.x)
+					for k in 3:
+						var dq := _map_xf(a3 + t3 * (-0.3 + 0.3 * k))
+						minimap.draw_circle(dq, 2.4, Color(0.05, 0.03, 0.02, 0.9 * fade))
+						minimap.draw_circle(dq, 1.5, Color(UI.AMBER, fade))
 				if game.prints.has(p) and lit:   # wet prints: something walked here
 					minimap.draw_circle(q + Vector2(-2, 1), 1.5, Color(ink, 0.7 * fade))
 					minimap.draw_circle(q + Vector2(2, -2), 1.5, Color(ink, 0.7 * fade))
@@ -2228,6 +2245,19 @@ func _draw_map() -> void:
 			var q := _map_xf(Vector2(p) + Vector2(0.5, 0.5))
 			if _map_fade(q) > 0.3:
 				_map_sign(p, Rect2(q - Vector2(c, c) / 2.0, Vector2(c, c)))
+	# chalk at the forks (first nights), copied onto the chart once you've seen it: the road out
+	for cp: Vector2i in game.chalk:
+		if fog.get_state(cp) == Fog.DARK:
+			continue
+		var cq := _map_xf(Vector2(cp) + Vector2(0.5, 0.5))
+		var cf := _map_fade(cq)
+		if cf <= 0.0:
+			continue
+		var cd := Vector2(game.chalk[cp]).rotated(map_rot)
+		var cs := Vector2(-cd.y, cd.x)
+		var chalk_col := Color(0.98, 0.98, 0.94, cf)
+		minimap.draw_colored_polygon(PackedVector2Array([cq + cd * c * 0.55, cq + cs * c * 0.4, cq + cd * c * 0.1, cq - cs * c * 0.4]), chalk_col)
+		minimap.draw_line(cq + cd * c * 0.1, cq - cd * c * 0.45, chalk_col, 2.0, true)
 	for th in game.thralls:
 		if th.get("gone", false):
 			continue   # burned: no mark
@@ -2285,7 +2315,7 @@ func _draw_map() -> void:
 	var side := Vector2(-f.y, f.x)
 	var wr: float = c * 3.0
 	minimap.draw_colored_polygon(PackedVector2Array([mid, mid + (f + side * 0.8) * wr, mid + f * wr * 1.1, mid + (f - side * 0.8) * wr]), Color(1.0, 0.75, 0.35, 0.22))
-	var arrow := PackedVector2Array([mid + f * 8.0, mid - f * 6.0 + side * 6.0, mid - f * 2.5, mid - f * 6.0 - side * 6.0])
+	var arrow := PackedVector2Array([mid + f * 10.0, mid - f * 7.0 + side * 7.5, mid - f * 3.0, mid - f * 7.0 - side * 7.5])
 	minimap.draw_colored_polygon(arrow, UI.AMBER)
 	arrow.append(arrow[0])
 	minimap.draw_polyline(arrow, Color(0.12, 0.07, 0.03), 1.4, true)
@@ -3036,7 +3066,7 @@ func _load_hints() -> void:
 		return
 	hints_on = cfg.get_value("hints", "on", true)
 	pad_on = cfg.get_value("controls", "pad", false)
-	map_north_up = cfg.get_value("controls", "map_north_up", false)
+	map_north_up = cfg.get_value("controls", "map_north_up", true)   # north up unless you chose TURNS WITH YOU
 	for id in cfg.get_value("hints", "seen", []):
 		seen[id] = true
 	var rd = cfg.get_value("record", "data", Record.blank())
