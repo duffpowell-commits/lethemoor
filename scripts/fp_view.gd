@@ -2871,8 +2871,12 @@ func _teach(event: String = "") -> void:
 	# on one turn used to drop the panic card)
 	var id := ""
 	for ev in [event] + turn_events:
-		id = Lessons.due(game, seen, ev)
-		if id != "":
+		var due: String = Lessons.due(game, seen, ev)
+		if due == "":
+			continue
+		if id == "" or (due in CARD_URGENT and not id in CARD_URGENT):
+			id = due   # a danger note from any of the turn's events beats a calm one that would wait
+		if id in CARD_URGENT:
 			break
 	if id == "":
 		return
@@ -4298,7 +4302,7 @@ func _capture_trap() -> void:
 	await _capture_hook_poses()
 	await _press(item_buttons.hook)
 	await _shot("fp_trap_hook")
-	var plate_back: bool = item_buttons.hook.get_theme_color("font_color") == Color("#c9ad78") and item_buttons.hook.has_theme_stylebox_override("normal")
+	var plate_back: bool = item_buttons.hook.get_theme_color("font_color") == ITEM_INK and item_buttons.hook.has_theme_stylebox_override("normal")
 	print("HOOK GLOW ", "PASS" if glow_on and not hook_ready and plate_back else "FAIL", " (lit with it 2 ahead, back on its brass plate once it's knocked to 3)")
 	print("HOOK ", "PASS" if b.pos == west + Vector2i(-3, 0) and b.stun > 0 and game.hook_wear == Night.HOOK_WEAR - 1 else "FAIL", " at=", b.pos)
 	capture_phase = 4

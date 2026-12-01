@@ -10,7 +10,7 @@ const ORDER := ["goal", "stalker", "rose", "torn", "down", "lunge", "behind", "h
 
 const CARDS := {
 	"goal": ["RING THE BELL",
-		"A bell hangs somewhere in this ward. Ring it to end the night. It tolls by itself: follow the sound.\n\nSwipe up to walk, hold to keep going. Down backs away, sideways turns. Every move burns oil, turning too. The dark moves when you do."],
+		"A bell hangs somewhere in this ward. Ring it to end the night. It tolls by itself: follow the sound.\n\nSwipe up to walk, hold to keep going. Down backs away, sideways turns. Turning counts: a lit lantern burns oil every move. The dark moves when you do."],
 	"behind": ["BEHIND YOU",
 		"A breath at your neck: something is that close and you are not looking at it.\n\nSwipe down with two fingers to spin round (two turns). Or keep walking.\n\n(Rather have buttons? MENU, MOVE BUTTONS.)"],
 	"oil": ["OIL IS YOUR CLOCK",

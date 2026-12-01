@@ -22,7 +22,7 @@ upgrading player keeps the turning chart (MENU -> MAP toggles it). Fresh install
 Making north up reach upgraders needs a new settings key; that's a decision for the lead/Duff, not taken here.
 
 ## Evidence
-- `tools/test.sh` 94/94 on every commit. Local full `--capture` `ART PASS` on commit 1.
+- `tools/test.sh` 94/94 on every commit. Local full `--capture`: commit 1 and the review-fix commit, `ART PASS` with zero FAIL lines (fresh-eyes caught `HOOK GLOW FAIL` on 7d4f924: the check still expected the old hook ink; fixed). Note: `build.yml`'s `! grep FAIL` line never fails the step under `bash -e`; flagged for a separate rule-locked PR.
 - Before/after, same night (`LM_NIGHT=1234`), same inputs, real Godot 4.7.2 Compatibility, 540x960 viewport:
   `docs/renders/onboard/` (sheet: `onboard_sheet.png`).
 - Note pacing (night 1234, fresh save, steps forward): before, notes on turns 2, 3 and 5; after, turn 3 then none by turn 5.
