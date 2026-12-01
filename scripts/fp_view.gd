@@ -2648,6 +2648,8 @@ func _show_title() -> void:
 	for st in ["font_color", "font_hover_color", "font_focus_color"]:
 		bug.add_theme_color_override(st, Color(UI.DIM, 0.85))
 	bug.add_theme_color_override("font_pressed_color", UI.AMBER)
+	bug.add_theme_constant_override("outline_size", 8)   # it sits on bright wet cobbles: keep it readable
+	bug.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	bug.pressed.connect(_open_report)
 	_center(bug, modal, by + 212, 200)
 	title_report = bug
@@ -2659,6 +2661,8 @@ func _show_title() -> void:
 	ver.name = "BuildTag"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ver.add_theme_constant_override("outline_size", 6)
+	ver.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	_center(ver, modal, _ui_h() - 30, UI_W)
 	title_build = ver
 

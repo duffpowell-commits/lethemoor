@@ -67,3 +67,15 @@ No first-touch defect found: the first tap on the page begins the night in both 
 Desktop WebKit on Linux is not iPhone Safari; llvmpipe is not a phone GPU. No physical Android/iPhone run, FPS, audio mix
 or human enjoyment is claimed. An outside first-night playtest on the exact head is the acceptance step still owed.
 CI on the exact head (tests, full capture, fixed-key signed APK + web export) is linked from the PR.
+
+## Outside first-night playtest (CI #222, desktop Chromium with a mouse): 5/10, partial night
+
+Posted on PR #85. It didn't get through the night: lost in the start corridors (oil 75 → 24, no letter, boathook or bell), so the
+POUR/SPARK fix and the letter gleam went unverified in play. Mood, cards, move buttons and the pause toggles worked; the stamp and link were present.
+- **Acted on in #85 (Duff's pick):** a dark outline on the title stamp and "Report a bug" (they sat on bright cobbles). The "stamp clipped"
+  report didn't reproduce: on CI #222's own artifact the stamp is fully on screen at 1920×1072, 1366×657 and 390×664.
+- **Deferred to a separate PR after #85 (Duff's pick):** a readable way out of the start (a lit opening / floor mark / a hint after blocked
+  steps), staggered opening Field Notes (four in ~15 s), a bigger or tap-to-expand chart, HUD contrast/size (OIL/DREAD, sublabels, blocked-move
+  line), rename to "Lethemoor" (`project.godot` `config/name`, the web title), text-size and volume settings, the mouse wheel in the Field Guide,
+  and a cost warning on turning. To check on a phone: a first click/tap without a hover sometimes didn't register on that desktop box (the
+  Chromium/WebKit touch runs above registered every first tap).
