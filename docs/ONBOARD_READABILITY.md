@@ -13,6 +13,11 @@ Draft, stacked on #85 (`829ce0b`). Not merged, not released. Source list: Blitzo
 3. **Tap targets / contrast** (`0f0d454`): HOOK/POUR/SPARK 132x64 -> 160x78, brass rim, light 18 px lettering;
    build stamp light 15 px with heavier outline; title record line, Report a bug and footer in warm light text.
 
+4. **Lead's phone-size pass** (commit 5): note body 24 px near-white (was 20 grey), heading 31, GOT IT 22 px;
+   a tap beside a note (or on its words) lights GOT IT amber-rimmed and swells it twice, plus "TAP GOT IT TO GO ON";
+   `flicker` joins the danger notes; chart zoomed closer (MAP_CELL 12 -> 15) with bigger, brighter unexplored-edge
+   dots; status strip 21 px near-white; lantern captions 11 -> 13 px on slightly wider plates (WAIT 86 wide).
+
 Not changed: `scripts/sim/`, rooms, geometry, mechanics, assets, `project.godot` (name/package), `user://` path,
 settings keys, signing.
 

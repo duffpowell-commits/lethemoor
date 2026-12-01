@@ -78,11 +78,12 @@ const KILL_WHIP := 0.15              # s to wrench you round to it when it comes
 const THRALL_LUNGE := "thrall_lunge_nightmare"   # reaching for you, sack-mouth open: the lunge and the kill shot
 const STOP_EVENTS := ["scent", "crouch", "lunge", "torn_free", "rose", "roused", "heard", "hook_hit", "hook_broke", "hook_found", "burned", "ignite", "burned_self", "rang", "horror", "panic", "out_of_oil", "taken", "grabbed", "escaped", "letter", "oil", "letter_dim", "stalker_moved"]
 const ROOM := "res://rooms/one_night.txt"   # the slice: reach the bell, ring it, get graded
-const MAP_CELL := 12.0               # the corner map follows you: ~15 tiles across the disc
+const MAP_CELL := 15.0               # the corner map follows you: ~12 tiles across the disc (closer: reads at arm's length)
 const MAP_R := 88.0                  # radius of the round chart
 const MAP_SIZE := Vector2(196, 196)
 const ITEM_SIZE := Vector2(160, 78)      # HOOK / POUR / SPARK plates (were 132 x 64)
 const ITEM_INK := Color("#f3e3bd")       # their lettering (was a dim #c9ad78)
+const NOTE_BODY := 24                    # field note words: the biggest running text on screen (was 20)
 const VIEW_RANGE := 10.0           # tiles further than this aren't drawn (fog hides them)
 
 var game
@@ -195,7 +196,7 @@ var guide_sheet: Control
 var card_ok: Button
 var last_card_turn := -99           # the turn the last field note was put away (notes are spaced out)
 const CARD_GAP := 3                 # turns between two calm field notes; danger notes don't wait
-const CARD_URGENT := ["stalker", "rose", "torn", "down", "lunge", "behind", "horror", "panic"]
+const CARD_URGENT := ["stalker", "rose", "torn", "down", "lunge", "behind", "horror", "panic", "flicker"]
 var card_nudge: Label               # "Tap GOT IT to go on": shows when a tap lands off the note
 var turn_events: Array = []        # every event of the last turn (field notes check them all)
 var title_begin: Button
@@ -1928,9 +1929,9 @@ func _build_hud() -> void:
 	hud.add_child(bottom)
 	_wing(bottom, UI.INK)
 	_rule(bottom, 0)
-	status_label = _label("", 19, UI.TEXT, UI.italic())
-	status_label.position = Vector2(16, 8)
-	status_label.size = Vector2(UI_W - 32, 46)
+	status_label = _label("", 21, Color(1.0, 0.96, 0.88), UI.italic())
+	status_label.position = Vector2(14, 4)
+	status_label.size = Vector2(UI_W - 28, 54)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.add_theme_constant_override("line_spacing", -3)
@@ -1957,7 +1958,7 @@ func _build_hud() -> void:
 	move_buttons["wait"] = _plate("wait", "WAIT", Vector2(14, 228), Vector2(162, 88), act.bind("wait"), bottom)
 	move_buttons["back"] = _plate("back", "BACK", Vector2(188, 228), Vector2(162, 88), act.bind("back"), bottom)
 	move_buttons["guide"] = _plate("guide", "FIELD GUIDE", Vector2(362, 228), Vector2(162, 88), _open_guide, bottom)
-	wait_button = _button("WAIT", Vector2(428, 60), Vector2(98, 56), act.bind("wait"), bottom)
+	wait_button = _button("WAIT", Vector2(442, 60), Vector2(86, 56), act.bind("wait"), bottom)
 	_plate_style(wait_button)
 	wait_button.add_theme_font_size_override("font_size", 17)
 	wait_button.add_theme_color_override("font_color", Color("#c9ad78"))
@@ -1988,9 +1989,9 @@ func _layout_bottom() -> void:
 	for s in [Fog.Lantern.HOODED, Fog.Lantern.NORMAL, Fog.Lantern.BRIGHT]:
 		var b: Button = lantern_buttons[s]
 		b.position = Vector2(x, 60)
-		b.size = Vector2(162 if pad_on else 128, 56)
-		b.add_theme_font_size_override("font_size", 13 if pad_on else 11)
-		x += 174 if pad_on else 138
+		b.size = Vector2(162 if pad_on else 136, 56)
+		b.add_theme_font_size_override("font_size", 14 if pad_on else 13)
+		x += 174 if pad_on else 142
 	for k in move_buttons:
 		move_buttons[k].visible = pad_on
 	wait_button.visible = not pad_on
@@ -2170,10 +2171,10 @@ func _draw_dread() -> void:
 	dread_bar.draw_rect(Rect2(Vector2(-2, -2), r.size + Vector2(4, 4)), UI.BRASS_DIM, false, 1.0)
 
 
-## The corner map: a round scrap of old chart under a brass ring. By default it turns with you
-## (what's ahead is always up) and the brass N runs round the ring; MENU -> MAP: NORTH UP pins it.
-## Floor you remember is worn pale paper, floor in your light glows warm, walls are inked edges with
-## hatching behind them, all fading out toward the rim. Thralls lit now are blood blots; a red ink X
+## The corner map: a round scrap of old chart under a brass ring. North is up by default (MENU -> MAP:
+## TURNS WITH YOU swings it so what's ahead is up, the brass N running round the ring). The paper is
+## darkened where you know nothing; floor you remember is bright cream, floor in your light glows warm,
+## walls are solid dark ink, an edge you haven't seen past gets amber dots; all fade out toward the rim. Thralls lit now are blood blots; a red ink X
 ## marks where you last saw one. You are the brass arrow in the middle, a faint wedge ahead.
 func _map_xf(v: Vector2) -> Vector2:   # grid point -> point on the map disc
 	var hc := Vector2(game.hunter) + Vector2(0.5, 0.5)
@@ -2246,8 +2247,8 @@ func _draw_map() -> void:
 					var t3 := Vector2(-d.y, d.x)
 					for k in 3:
 						var dq := _map_xf(a3 + t3 * (-0.3 + 0.3 * k))
-						minimap.draw_circle(dq, 2.4, Color(0.05, 0.03, 0.02, 0.9 * fade))
-						minimap.draw_circle(dq, 1.5, Color(UI.AMBER, fade))
+						minimap.draw_circle(dq, 3.6, Color(0.05, 0.03, 0.02, 0.9 * fade))
+						minimap.draw_circle(dq, 2.5, Color(1.0, 0.82, 0.4, fade))
 				if game.prints.has(p) and lit:   # wet prints: something walked here
 					minimap.draw_circle(q + Vector2(-2, 1), 1.5, Color(ink, 0.7 * fade))
 					minimap.draw_circle(q + Vector2(2, -2), 1.5, Color(ink, 0.7 * fade))
@@ -2739,35 +2740,37 @@ func _show_card(id: String) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	pad.add_child(box)
-	var kicker := _label("FIELD NOTE", 14, Color(UI.TEXT, 0.72), UI.head())
+	var kicker := _label("FIELD NOTE", 16, Color(UI.TEXT, 0.8), UI.head())
 	box.add_child(kicker)
-	var head := _label(Lessons.CARDS[id][0], 28, UI.AMBER, UI.head())
+	var head := _label(Lessons.CARDS[id][0], 31, UI.AMBER, UI.head())
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(head)
 	var rule := ColorRect.new()   # a thin brass rule between the heading and the words
 	rule.color = Color(UI.BRASS, 0.8)
 	rule.custom_minimum_size = Vector2(0, 1)
 	box.add_child(rule)
-	var body := _label(Lessons.CARDS[id][1], 21, Color(0.96, 0.92, 0.84))
+	var body := _label(Lessons.CARDS[id][1], NOTE_BODY, Color(1.0, 0.97, 0.9))   # near-white on near-black
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	body.add_theme_constant_override("line_spacing", 3)
+	body.add_theme_constant_override("line_spacing", 2)
 	box.add_child(body)
 	var ok := Button.new()
 	ok.text = "GOT IT"
 	ok.focus_mode = Control.FOCUS_NONE
-	ok.custom_minimum_size = Vector2(0, 64)
+	ok.custom_minimum_size = Vector2(0, 68)
+	ok.add_theme_font_size_override("font_size", 22)
 	ok.pressed.connect(_close_card.bind(id))
 	box.add_child(ok)
 	card_ok = ok
-	var nudge := _label("Tap GOT IT to go on.", 17, UI.AMBER, UI.italic())
+	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
 	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nudge.modulate.a = 0.0
 	box.add_child(nudge)
 	card_nudge = nudge
-	card.custom_minimum_size.x = 480
-	card.position = Vector2((UI_W - 480) / 2.0, TOP_H + 56)
+	card.custom_minimum_size.x = 512
+	card.position = Vector2((UI_W - 512) / 2.0, TOP_H + 40)
 	modal.add_child(card)
 	modal.gui_input.connect(_on_note_sheet_tap)
+	card.gui_input.connect(_on_note_sheet_tap)   # a tap on the note's words, not its button, counts too
 	modal.get_child(0).gui_input.connect(_on_note_sheet_tap)   # the dimming wing takes taps past the 540 frame
 
 
@@ -2777,11 +2780,14 @@ func _on_note_sheet_tap(event: InputEvent) -> void:
 	press = press or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
 	if not press or card_ok == null or card_nudge == null:
 		return
-	var tw := create_tween()
+	# GOT IT lights up amber-rimmed and swells twice, and the line under it says what to do
+	UI.lit(card_ok)
+	card_ok.pivot_offset = card_ok.size / 2.0
 	card_nudge.modulate.a = 1.0
-	card_ok.modulate = Color(1.6, 1.3, 0.8)
-	tw.tween_property(card_ok, "modulate", Color.WHITE, 0.45)
-	tw.parallel().tween_property(card_nudge, "modulate:a", 0.55, 1.2)
+	var tw := create_tween()
+	for k in 2:
+		tw.tween_property(card_ok, "scale", Vector2(1.06, 1.12), 0.14)
+		tw.tween_property(card_ok, "scale", Vector2.ONE, 0.18)
 
 
 ## A letter you just read, as a page held up to the flame. Always shown (story, not a hint).
