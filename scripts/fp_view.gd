@@ -191,6 +191,10 @@ var dread_bar: Control
 var modal: Control                # title or a field note: blocks moves while it's up
 var guide_sheet: Control
 var card_ok: Button
+var last_card_turn := -99           # the turn the last field note was put away (notes are spaced out)
+const CARD_GAP := 3                 # turns between two calm field notes; danger notes don't wait
+const CARD_URGENT := ["stalker", "rose", "torn", "down", "lunge", "behind", "horror", "panic"]
+var card_nudge: Label               # "Tap GOT IT to go on": shows when a tap lands off the note
 var turn_events: Array = []        # every event of the last turn (field notes check them all)
 var title_begin: Button
 var menu_button: Button
@@ -2713,30 +2717,60 @@ func _begin() -> void:
 
 ## One field note, centred on the view. Tap GOT IT (or Enter) to put it away.
 func _show_card(id: String) -> void:
-	modal = _sheet(0.55)
+	modal = _sheet(0.72)   # darker behind the note: the words sit on near-black, not on the scene
 	var card := PanelContainer.new()
+	var pad := MarginContainer.new()
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 8)
+	pad.add_theme_constant_override("margin_top", 4)
+	pad.add_theme_constant_override("margin_bottom", 4)
+	card.add_child(pad)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	card.add_child(box)
-	var kicker := _label("FIELD NOTE", 13, UI.DIM, UI.head())
+	box.add_theme_constant_override("separation", 14)
+	pad.add_child(box)
+	var kicker := _label("FIELD NOTE", 14, Color(UI.TEXT, 0.72), UI.head())
 	box.add_child(kicker)
-	var head := _label(Lessons.CARDS[id][0], 26, UI.AMBER, UI.head())
+	var head := _label(Lessons.CARDS[id][0], 28, UI.AMBER, UI.head())
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(head)
-	var body := _label(Lessons.CARDS[id][1], 20, UI.TEXT)
+	var rule := ColorRect.new()   # a thin brass rule between the heading and the words
+	rule.color = Color(UI.BRASS, 0.8)
+	rule.custom_minimum_size = Vector2(0, 1)
+	box.add_child(rule)
+	var body := _label(Lessons.CARDS[id][1], 21, Color(0.96, 0.92, 0.84))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	body.add_theme_constant_override("line_spacing", -2)
+	body.add_theme_constant_override("line_spacing", 3)
 	box.add_child(body)
 	var ok := Button.new()
 	ok.text = "GOT IT"
 	ok.focus_mode = Control.FOCUS_NONE
-	ok.custom_minimum_size = Vector2(0, 58)
+	ok.custom_minimum_size = Vector2(0, 64)
 	ok.pressed.connect(_close_card.bind(id))
 	box.add_child(ok)
 	card_ok = ok
-	card.custom_minimum_size.x = 470
-	card.position = Vector2((UI_W - 470) / 2.0, TOP_H + 70)
+	var nudge := _label("Tap GOT IT to go on.", 17, UI.AMBER, UI.italic())
+	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nudge.modulate.a = 0.0
+	box.add_child(nudge)
+	card_nudge = nudge
+	card.custom_minimum_size.x = 480
+	card.position = Vector2((UI_W - 480) / 2.0, TOP_H + 56)
 	modal.add_child(card)
+	modal.gui_input.connect(_on_note_sheet_tap)
+	modal.get_child(0).gui_input.connect(_on_note_sheet_tap)   # the dimming wing takes taps past the 540 frame
+
+
+## A tap that lands beside a field note isn't lost silently: GOT IT flashes and says so.
+func _on_note_sheet_tap(event: InputEvent) -> void:
+	var press: bool = event is InputEventScreenTouch and event.pressed
+	press = press or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if not press or card_ok == null or card_nudge == null:
+		return
+	var tw := create_tween()
+	card_nudge.modulate.a = 1.0
+	card_ok.modulate = Color(1.6, 1.3, 0.8)
+	tw.tween_property(card_ok, "modulate", Color.WHITE, 0.45)
+	tw.parallel().tween_property(card_nudge, "modulate:a", 0.55, 1.2)
 
 
 ## A letter you just read, as a page held up to the flame. Always shown (story, not a hint).
@@ -2809,10 +2843,12 @@ func _close_page() -> void:
 
 func _close_card(id: String) -> void:
 	seen[id] = true
+	last_card_turn = game.turn
 	_save_hints()
 	modal.queue_free()
 	modal = null
 	card_ok = null
+	card_nudge = null
 	_teach()
 
 
@@ -2827,8 +2863,13 @@ func _teach(event: String = "") -> void:
 		id = Lessons.due(game, seen, ev)
 		if id != "":
 			break
-	if id != "":
-		_show_card(id)
+	if id == "":
+		return
+	# one calm note at a time: after one is put away, the next waits a few turns (Blitzo, #85:
+	# eleven cards in ten minutes, back to back). Danger notes still come at once.
+	if not capture_mode and not id in CARD_URGENT and game.turn - last_card_turn < CARD_GAP:
+		return
+	_show_card(id)
 
 
 ## Every field note in one scroll, any time (top-bar ? or FIELD GUIDE).
