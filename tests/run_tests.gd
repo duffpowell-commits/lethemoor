@@ -1328,3 +1328,22 @@ func test_atmosphere_yields_to_stationary_hunting_thrall() -> void:
 	g.thralls[0].target = g.hunter
 	check(Audio.behind(g).is_empty() and Audio.heard(g, g.positions()).is_empty(), "stationary thrall is not a moved or behind cue")
 	check(Audio.atmosphere_conflicts(g, [], g.positions()), "within-earshot pursuing thrall has a shuffle priority even when stationary")
+
+
+func test_title_build_tag() -> void:
+	var info = load("res://scripts/build_info.gd")
+	check(info.tag("ab65ef5 2026-11-27 #216") == "BUILD 216  ·  ab65ef5", "CI stamp shows build number and sha")
+	check(info.tag("  ab65ef5 2026-11-27 #216\n") == "BUILD 216  ·  ab65ef5", "stamp whitespace is ignored")
+	check(info.tag("") == "DEV BUILD", "local run without a stamp says dev build")
+	check(info.tag("ab65ef5") == "BUILD ab65ef5", "stamp without a run number still shows the sha")
+
+
+func test_pour_explained_when_hook_shows_it() -> void:
+	# Build-217 acceptance (night 0): picking up the boathook shows POUR OIL, but the OIL SLICK note
+	# waited for a thrall in the light or the first pour, so a newcomer could spend 3 oil blind.
+	var g = Night.start("###########\n#H........#\n###########")
+	var seen := {"goal": true, "hook": true}
+	check(Lessons.due(g, seen) != "slick", "no slick note before POUR can show")
+	g.hook_wear = Night.HOOK_WEAR
+	check(Lessons.due(g, seen) == "slick", "the hook in hand shows POUR, so its note is due too")
+	check(Lessons.due(g, {"goal": true}) == "hook", "the boathook note still comes first")

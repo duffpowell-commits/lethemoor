@@ -241,6 +241,8 @@ static func bell_tower() -> MeshInstance3D:
 ## Each stands against a wall (local -z faces the wall), low enough not to hide a horror.
 static func landmark(kind: String, shifted := false) -> MeshInstance3D:
 	var wood := _surface()
+	var iron := _surface()
+	var has_iron := false
 	var mesh: ArrayMesh
 	match kind:
 		"boat":      # a rowing boat upturned along the wall, keel up, bow and stern drawn in
@@ -252,27 +254,36 @@ static func landmark(kind: String, shifted := false) -> MeshInstance3D:
 					_box(wood, Vector3(0.16, 0.1, w * 0.55), Vector3(side * (l * 0.5 + 0.08), 0.05 + i * 0.1, -0.12))
 			_box(wood, Vector3(1.9, 0.07, 0.06), Vector3(0, 0.43, -0.12))   # the keel
 			_box(wood, Vector3(1.2, 0.04, 0.09), Vector3(0.1, 0.03, 0.36), Transform3D(Basis(Vector3.UP, 0.25), Vector3.ZERO))   # an oar
+			# Three dark ribs break up the silhouette of the upturned hull.
+			for x in [-0.48, 0.0, 0.48]:
+				_box(iron, Vector3(0.055, 0.035, 0.40), Vector3(x, 0.415, -0.12))
+				has_iron = true
 		"door":      # a door in the wall that goes nowhere, iron-banded, shut
 			_box(wood, Vector3(0.8, 2.0, 0.06), Vector3(0, 1.0, -0.47))
 			_box(wood, Vector3(0.12, 2.15, 0.1), Vector3(-0.46, 1.07, -0.46))
 			_box(wood, Vector3(0.12, 2.15, 0.1), Vector3(0.46, 1.07, -0.46))
 			_box(wood, Vector3(1.04, 0.14, 0.1), Vector3(0, 2.15, -0.46))
 			for y in [0.45, 1.55]:
-				_box(wood, Vector3(0.74, 0.05, 0.03), Vector3(0, y, -0.43))
-			_box(wood, Vector3(0.06, 0.06, 0.06), Vector3(0.28, 1.0, -0.42))   # the ring
+				_box(iron, Vector3(0.74, 0.055, 0.035), Vector3(0, y, -0.43))
+				for x in [-0.27, 0.0, 0.27]:
+					_box(iron, Vector3(0.045, 0.045, 0.04), Vector3(x, y, -0.405))
+			_box(iron, Vector3(0.07, 0.07, 0.06), Vector3(0.28, 1.0, -0.42))
+			has_iron = true
 		_:           # lobster pots and a crate, stacked against the wall
 			_box(wood, Vector3(0.5, 0.42, 0.5), Vector3(-0.22, 0.21, -0.2))
 			_box(wood, Vector3(0.46, 0.4, 0.46), Vector3(0.3, 0.2, -0.22))
 			_box(wood, Vector3(0.44, 0.38, 0.44), Vector3(-0.09 if shifted else 0.02, 0.61, -0.24), Transform3D(Basis(Vector3.UP, -0.28 if shifted else 0.3), Vector3.ZERO))
 	mesh = wood.commit()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#2e241b") if kind != "pots" else Color("#51402c")
-	if kind == "pots":
-		mat.albedo_texture = load("res://assets/art/harbor_crate_wood.png")
-		mat.uv1_scale = Vector3(3, 2, 1)
+	mat.albedo_color = Color("#77634c") if kind == "boat" else (Color("#514d42") if kind == "door" else Color("#51402c"))
+	mat.albedo_texture = load("res://assets/art/harbor_crate_wood.png")
+	mat.uv1_scale = Vector3(3, 2, 1)
 	mat.roughness = 0.95
 	mat.metallic_specular = 0.1
 	mesh.surface_set_material(0, mat)
+	if has_iron:
+		iron.set_material(_metal(Color("#403a33")))
+		iron.commit(mesh)
 	return _fixture("Landmark_" + kind, mesh)
 
 

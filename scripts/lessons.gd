@@ -103,8 +103,8 @@ static func _now(id: String, game, event: String) -> bool:
 			return event == "heard"
 		"hook":
 			return game.get("hook_wear") > 0
-		"slick":
-			return event == "poured" or game.thralls.any(func(th): return th.get("kind", "thrall") == "thrall" and not th.get("gone", false) \
+		"slick":   # due whenever POUR OIL is on screen for these reasons: the hook in hand shows it too
+			return event == "poured" or game.get("hook_wear") > 0 or game.thralls.any(func(th): return th.get("kind", "thrall") == "thrall" and not th.get("gone", false) \
 					and not th.get("lying", false) and fog.get_state(th.pos) == Fog.LIT)
 	return false
 
