@@ -28,6 +28,10 @@ func _capture() -> void:
 		await get_tree().process_frame
 	prefix = "accept_" + perf.quality_name().to_lower() + "_" + str(get_window().size.x) + "x" + str(get_window().size.y) + "_"
 	await _title_checks()
+	if OS.get_environment("LM_ACCEPT_TITLE_ONLY") == "1":   # quick re-shoot of the title only
+		print("ACCEPT CAPTURE ", "COMPLETE" if fails == 0 else "FAILED %d" % fails, " ", prefix)
+		get_tree().quit(0 if fails == 0 else 1)
+		return
 	hints_on = true
 	seen = {}
 	_begin()
@@ -51,7 +55,7 @@ func _capture() -> void:
 
 func _title_checks() -> void:
 	await _shot(prefix + "title")
-	var screen := Rect2(Vector2.ZERO, Vector2(UI_W, _ui_h()))
+	var screen := get_viewport().get_visible_rect()
 	var link := _rect(title_report)
 	var tag := _rect(title_build)
 	_ok("TITLE BUILD TAG", title_build.text != "" and screen.encloses(tag), "'%s' %s" % [title_build.text, tag])
@@ -212,7 +216,7 @@ func _pour_spark_checks() -> void:
 	_ok("SPARK SHOWN AFTER POUR", item_buttons.spark.visible)
 	var sp := _rect(item_buttons.spark)
 	var po := _rect(item_buttons.pour)
-	_ok("SPARK/POUR ON SCREEN, APART", Rect2(Vector2.ZERO, Vector2(UI_W, _ui_h())).encloses(sp) and not sp.intersects(po), "spark %s pour %s" % [sp, po])
+	_ok("SPARK/POUR ON SCREEN, APART", get_viewport().get_visible_rect().encloses(sp) and not sp.intersects(po), "spark %s pour %s" % [sp, po])
 	_ok("SPARK LABEL", "SPARK" in item_buttons.spark.text and "1 oil" in item_buttons.spark.text, item_buttons.spark.text.replace("\n", " / "))
 	_ok("POUR LABEL", "POUR" in item_buttons.pour.text and "3 oil" in item_buttons.pour.text, item_buttons.pour.text.replace("\n", " / "))
 	if not game.over():

@@ -2643,7 +2643,7 @@ func _show_title() -> void:
 	bug.flat = true
 	bug.focus_mode = Control.FOCUS_NONE
 	bug.size.y = 48
-	bug.add_theme_font_size_override("font_size", 16)
+	bug.add_theme_font_size_override("font_size", 18)
 	bug.add_theme_font_override("font", UI.italic())
 	for st in ["font_color", "font_hover_color", "font_focus_color"]:
 		bug.add_theme_color_override(st, Color(UI.DIM, 0.85))
@@ -2655,7 +2655,7 @@ func _show_title() -> void:
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center(foot, modal, _ui_h() - 64, UI_W)
 	# the exact build, small and low, so a tester can quote it
-	var ver := _label(_build_tag(), 12, Color(UI.DIM, 0.55), UI.head())
+	var ver := _label(_build_tag(), 14, Color(UI.DIM, 0.6), UI.head())
 	ver.name = "BuildTag"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -31,3 +31,7 @@ Visual review: boat/oar, sealed banded door and stacked crates are distinct in l
 - Existing full art/tap regression completed unchanged at 1080×1920 with `ART PASS` against recovered patch prior to halo positioning adjustment; exact final art-only regression at 540×960 completed `ART PASS`, including HARBOR, TOWER, THRALL MODEL, CORPSE, VIEWMODEL, HEAD LOOK and PHANTOM. Known immediate-exit teardown logged 12 retained objects / 6 resources. CI must run the unchanged full checks against exact PR head.
 - Local browser candidate export unavailable: Godot export templates are not installed and GitHub HTTPS/CLI access is blocked by proxy. Chromium is installed, but screenshots here are native engine captures, not browser or physical-device evidence. Safari/iPhone, Android physical FPS, audible mix, physical touch and volunteer enjoyment remain unverified. Published build 216 is not candidate evidence.
 - Keep PR draft; no merge or publish until exact-head CI, fixed-key exports and independent fresh-eyes review pass. Viability decision remains separate.
+
+## Dec 1: carried into the build 217 candidate
+
+PR #85 keeps every change above and re-renders all 27 gallery images on the candidate (only 9 had been committed). Acceptance evidence: `ACCEPTANCE_217.md`.
