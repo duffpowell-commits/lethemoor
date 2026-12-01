@@ -15,6 +15,7 @@ const Record = preload("res://scripts/sim/record.gd")
 const Sound = preload("res://scripts/audio.gd")   # all sound; hooks do nothing without the autoload
 const Lessons = preload("res://scripts/lessons.gd")
 const Letters = preload("res://scripts/letters.gd")
+const BuildInfo = preload("res://scripts/build_info.gd")
 const UI = preload("res://scripts/ui_style.gd")
 const Atmos = preload("res://scripts/atmosphere.gd")
 const Perf = preload("res://scripts/perf.gd")
@@ -165,6 +166,10 @@ var heard_now: Array = []        # [kind, pos] a horror you heard move this turn
 var hook_ready := false            # a thrall you can see is in the hook's reach: HOOK glows and pulses
 var item_buttons := {}            # HOOK / POUR / SPARK, left edge above the bottom panel
 var letter_mats := {}             # tile -> material, goes pale once read
+var title_report: Button             # the title's quiet "Report a bug" link
+var title_build: Label               # the title's build stamp
+var letter_gleams := {}           # tile -> MeshInstance3D: the nail's faint gleam on an unread letter
+var gleam_tex_cache: GradientTexture2D
 var letters_label: Label
 static var capture_phase := 0     # capture runs twice: win at the bell, then a death
 
@@ -489,6 +494,26 @@ func _build_world() -> void:
 		tile_mats[Vector2i(-200 - np.x, -200 - np.y)] = pm2
 		tile_base[Vector2i(-200 - np.x, -200 - np.y)] = pm2.albedo_color
 		letter_mats[np] = pm2
+		# a faint warm gleam on the nail head, so an unread page can be found at NORMAL flame without
+		# burning bright. Unshaded and tiny; it sleeps when hooded, in the dark and once read.
+		var gleam := MeshInstance3D.new()
+		var gq := QuadMesh.new()
+		gq.size = Vector2(0.14, 0.14)
+		gleam.mesh = gq
+		var gm := StandardMaterial3D.new()
+		gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD          # light on iron, not a grey smudge
+		gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		gm.albedo_texture = _gleam_tex()
+		gm.albedo_color = Color(1.0, 0.78, 0.45, 0.0)
+		gleam.material_override = gm
+		gleam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gleam.position = Vector3(0.0, 0.15, 0.03)   # the nail near the page's top, in the page's own space
+		gleam.name = "Gleam"
+		gleam.visible = false
+		page.add_child(gleam)
+		letter_gleams[np] = gleam
 
 	# oil flasks on the floor: grimy, dead-looking glass, but a cold glint on the shoulder comes and
 	# goes so your eye still finds it (unshaded, so it shows a little past the lantern's edge)
@@ -962,12 +987,42 @@ func _refresh_fog() -> void:
 	for lp: Vector2i in letter_mats:
 		if game.letters_read.has(lp):
 			tile_base[Vector2i(-200 - lp.x, -200 - lp.y)] = Color(0.3, 0.27, 0.23)   # read: it's spent
+	for lp: Vector2i in letter_gleams:
+		letter_gleams[lp].visible = _gleam_level(lp) > 0.0
 	var eff: int = game.effective()
 	light.omni_range = LIGHT[eff][0]
 	light.light_energy = LIGHT[eff][1]
 	flame.visible = eff != Fog.Lantern.HOODED
 	if minimap:
 		minimap.queue_redraw()
+
+
+## Soft radial dot (white centre to clear edge) for small unshaded glints.
+func _gleam_tex() -> GradientTexture2D:
+	if gleam_tex_cache == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		gleam_tex_cache = GradientTexture2D.new()
+		gleam_tex_cache.gradient = g
+		gleam_tex_cache.fill = GradientTexture2D.FILL_RADIAL
+		gleam_tex_cache.fill_from = Vector2(0.5, 0.5)
+		gleam_tex_cache.fill_to = Vector2(1.0, 0.5)
+		gleam_tex_cache.width = 32
+		gleam_tex_cache.height = 32
+	return gleam_tex_cache
+
+
+## Strength of an unread letter's gleam (0 = hidden). Look only: no rule reads it.
+## Seen tile, unread, lantern not hooded. NORMAL gets the full (still faint) gleam; BRIGHT
+## lights the page itself, so the gleam steps back.
+func _gleam_level(lp: Vector2i) -> float:
+	if game.letters_read.has(lp) or fog.get_state(lp) == Fog.DARK:
+		return 0.0
+	var eff: int = game.effective()
+	if eff == Fog.Lantern.HOODED:
+		return 0.0
+	return 0.85 if eff == Fog.Lantern.NORMAL else 0.35
 
 
 ## What clip a rigged horror is playing ("" when it has no rig). Captures check it.
@@ -1498,6 +1553,13 @@ func _process(delta: float) -> void:
 		if g:
 			var ph := t * 1.3 + float(fp.x * 7 + fp.y * 3)
 			g.modulate.a = 0.15 + 0.75 * pow(maxf(0.0, sin(ph)), 6.0)
+	for lp: Vector2i in letter_gleams:   # an unread letter's nail catches the flame, slow and soft
+		var lg: MeshInstance3D = letter_gleams[lp]
+		var lvl := _gleam_level(lp)
+		lg.visible = lvl > 0.0
+		if lg.visible:
+			var lph := t * 0.9 + float(lp.x * 5 + lp.y * 11)
+			(lg.material_override as StandardMaterial3D).albedo_color.a = lvl * (0.45 + 0.55 * pow(0.5 + 0.5 * sin(lph), 3.0))
 	# the bride, barely breathing (her clip runs at a crawl). Her body squares up to you only when
 	# she has moved; in between it stays put and her head comes round after you, too far.
 	for i: int in thrall_rigs:
@@ -2574,16 +2636,38 @@ func _show_title() -> void:
 		rl.add_theme_constant_override("outline_size", 8)
 		rl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 		_center(rl, modal, by - 34, UI_W)
+	# a quiet text link, not a fourth button (it's also in the pause menu). Still a 48 px target.
 	var bug := Button.new()
-	bug.text = "REPORT A BUG"
+	bug.name = "ReportLink"
+	bug.text = "Report a bug"
+	bug.flat = true
 	bug.focus_mode = Control.FOCUS_NONE
-	bug.size.y = 54
-	bug.add_theme_color_override("font_color", UI.DIM)
+	bug.size.y = 48
+	bug.add_theme_font_size_override("font_size", 16)
+	bug.add_theme_font_override("font", UI.italic())
+	for st in ["font_color", "font_hover_color", "font_focus_color"]:
+		bug.add_theme_color_override(st, Color(UI.DIM, 0.85))
+	bug.add_theme_color_override("font_pressed_color", UI.AMBER)
 	bug.pressed.connect(_open_report)
-	_center(bug, modal, by + 216, 340)
+	_center(bug, modal, by + 212, 200)
+	title_report = bug
 	var foot := _label("Ring the bell before your oil runs out.", 17, UI.DIM, UI.italic())
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center(foot, modal, _ui_h() - 44, UI_W)
+	_center(foot, modal, _ui_h() - 64, UI_W)
+	# the exact build, small and low, so a tester can quote it
+	var ver := _label(_build_tag(), 12, Color(UI.DIM, 0.55), UI.head())
+	ver.name = "BuildTag"
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_center(ver, modal, _ui_h() - 30, UI_W)
+	title_build = ver
+
+
+func _build_tag() -> String:
+	var raw := ""
+	if FileAccess.file_exists("res://build.txt"):
+		raw = FileAccess.get_file_as_string("res://build.txt")
+	return BuildInfo.tag(raw)
 
 
 func _begin() -> void:
