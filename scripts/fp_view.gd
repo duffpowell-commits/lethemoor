@@ -2770,7 +2770,8 @@ func _show_card(id: String) -> void:
 	card.position = Vector2((UI_W - 512) / 2.0, TOP_H + 40)
 	modal.add_child(card)
 	modal.gui_input.connect(_on_note_sheet_tap)
-	card.gui_input.connect(_on_note_sheet_tap)   # a tap on the note's words, not its button, counts too
+	card.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap on the note's words counts too, once
+	card.gui_input.connect(_on_note_sheet_tap)
 	modal.get_child(0).gui_input.connect(_on_note_sheet_tap)   # the dimming wing takes taps past the 540 frame
 
 
@@ -2875,14 +2876,21 @@ func _teach(event: String = "") -> void:
 		return
 	# every event of the last turn gets a chance, not just the headline (panic + out_of_oil
 	# on one turn used to drop the panic card)
+	# danger notes first, looked for on their own: a calm note that stays due (HOOK, OIL SLICK while
+	# the hook is in hand) must never stand in front of one and make it wait out the gap
+	var calm_hidden := seen.duplicate()
+	for k: String in Lessons.ORDER:
+		if not k in CARD_URGENT:
+			calm_hidden[k] = true
+	for ev in [event] + turn_events:
+		var urgent: String = Lessons.due(game, calm_hidden, ev)
+		if urgent != "":
+			_show_card(urgent)
+			return
 	var id := ""
 	for ev in [event] + turn_events:
-		var due: String = Lessons.due(game, seen, ev)
-		if due == "":
-			continue
-		if id == "" or (due in CARD_URGENT and not id in CARD_URGENT):
-			id = due   # a danger note from any of the turn's events beats a calm one that would wait
-		if id in CARD_URGENT:
+		id = Lessons.due(game, seen, ev)
+		if id != "":
 			break
 	if id == "":
 		return
