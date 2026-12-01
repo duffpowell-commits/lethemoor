@@ -1,0 +1,34 @@
+# Onboarding readability pass (Dec 1, lane C, PR #86)
+
+Draft, stacked on #85 (`829ce0b`). Not merged, not released. Source list: Blitzo's exact-head replay of #85
+(PR #85 comment 7313718147: 5.5/10, lost in the start corridors).
+
+## What changed (UI/HUD only)
+1. **Chart** (`25d929c`): north up by default; remembered floor bright cream on darkened paper; stone is solid
+   dark ink; three amber dots on any edge you haven't seen past (could be a way on, could be stone; fog truth,
+   nothing revealed); first-night chalk arrows copied onto the chart once seen; bigger player arrow.
+2. **Field Notes** (`868fc51`): a calm note waits 3 turns after the last is put away, danger notes
+   (`CARD_URGENT`) still come at once; darker sheet, 21 px body with line spacing, brass rule, taller GOT IT;
+   a tap beside a note flashes GOT IT and shows "Tap GOT IT to go on." The first note says turning burns oil.
+3. **Tap targets / contrast** (`0f0d454`): HOOK/POUR/SPARK 132x64 -> 160x78, brass rim, light 18 px lettering;
+   build stamp light 15 px with heavier outline; title record line, Report a bug and footer in warm light text.
+
+Not changed: `scripts/sim/`, rooms, geometry, mechanics, assets, `project.godot` (name/package), `user://` path,
+settings keys, signing.
+
+## Upgrade note
+The settings file keeps its keys. An old build always wrote `map_north_up=false` once a note was seen, so an
+upgrading player keeps the turning chart (MENU -> MAP toggles it). Fresh installs and fresh web profiles get north up.
+Making north up reach upgraders needs a new settings key; that's a decision for the lead/Duff, not taken here.
+
+## Evidence
+- `tools/test.sh` 94/94 on every commit. Local full `--capture` `ART PASS` on commit 1.
+- Before/after, same night (`LM_NIGHT=1234`), same inputs, real Godot 4.7.2 Compatibility, 540x960 viewport:
+  `docs/renders/onboard/` (sheet: `onboard_sheet.png`).
+- Note pacing (night 1234, fresh save, steps forward): before, notes on turns 2, 3 and 5; after, turn 3 then none by turn 5.
+- Old save -> Continue: a save written by the `829ce0b` build (2 nights, bell rung, best B, DEEPER + keep1, one note
+  seen) loads on the new build: title shows BELLS RUNG 1 · BEST B and DEEPER; record, seen notes and map setting
+  intact; a step costs oil as before (`continue_oldsave_title.png`).
+- Web (Chromium + WebKit, 390x844 touch): see PR #86 comments.
+
+Not measured: enjoyment, physical-phone FPS, Safari on a real iPhone.
