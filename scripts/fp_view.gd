@@ -81,6 +81,8 @@ const ROOM := "res://rooms/one_night.txt"   # the slice: reach the bell, ring it
 const MAP_CELL := 12.0               # the corner map follows you: ~15 tiles across the disc
 const MAP_R := 88.0                  # radius of the round chart
 const MAP_SIZE := Vector2(196, 196)
+const ITEM_SIZE := Vector2(160, 78)      # HOOK / POUR / SPARK plates (were 132 x 64)
+const ITEM_INK := Color("#f3e3bd")       # their lettering (was a dim #c9ad78)
 const VIEW_RANGE := 10.0           # tiles further than this aren't drawn (fog hides them)
 
 var game
@@ -1961,13 +1963,21 @@ func _build_hud() -> void:
 	wait_button.add_theme_color_override("font_color", Color("#c9ad78"))
 	_layout_bottom()
 	# item column, left edge above the panel (the lantern hand is low right). Shown when usable.
-	item_buttons["hook"] = _button("HOOK", Vector2.ZERO, Vector2(132, 64), act.bind("hook"), hud)
-	item_buttons["pour"] = _button("POUR OIL\n3 oil", Vector2.ZERO, Vector2(132, 64), act.bind("pour"), hud)
-	item_buttons["spark"] = _button("SPARK\n1 oil", Vector2.ZERO, Vector2(132, 64), act.bind("spark"), hud)
+	# bigger and brighter than they were (Blitzo, #85: small, low-contrast, a thrall's cloth behind them)
+	item_buttons["hook"] = _button("HOOK", Vector2.ZERO, ITEM_SIZE, act.bind("hook"), hud)
+	item_buttons["pour"] = _button("POUR OIL\n3 oil", Vector2.ZERO, ITEM_SIZE, act.bind("pour"), hud)
+	item_buttons["spark"] = _button("SPARK\n1 oil", Vector2.ZERO, ITEM_SIZE, act.bind("spark"), hud)
 	for k in item_buttons:
-		item_buttons[k].add_theme_font_size_override("font_size", 15)
-		_plate_style(item_buttons[k])
-		item_buttons[k].add_theme_color_override("font_color", Color("#c9ad78"))
+		item_buttons[k].add_theme_font_size_override("font_size", 18)
+		_item_style(item_buttons[k])
+
+
+## The item plates (HOOK / POUR / SPARK): the brass-rimmed hero plate, near-opaque, light lettering.
+func _item_style(b: Button) -> void:
+	_plate_style(b, true)
+	b.add_theme_color_override("font_color", ITEM_INK)
+	b.add_theme_constant_override("outline_size", 4)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.9))
 
 
 ## Swipe mode: a slim panel, three lantern buttons and WAIT on one row, the view gets the
@@ -2545,8 +2555,7 @@ func _refresh_hud() -> void:
 			if in_reach:
 				UI.lit(item_buttons.hook)
 			else:
-				_plate_style(item_buttons.hook)
-				item_buttons.hook.add_theme_color_override("font_color", Color("#c9ad78"))
+				_item_style(item_buttons.hook)
 				item_buttons.hook.remove_theme_color_override("font_hover_color")
 				item_buttons.hook.modulate = Color.WHITE
 		hook_ready = in_reach
@@ -2557,11 +2566,11 @@ func _refresh_hud() -> void:
 				return not th.get("gone", false) and not th.get("lying", false) and fog.get_state(th.pos) == Fog.LIT)):
 			tools_shown = true
 		item_buttons.pour.visible = tools_shown
-		var y: float = _ui_h() - _bh() - 12 - 64
+		var y: float = _ui_h() - _bh() - 12 - ITEM_SIZE.y
 		for k in ["spark", "pour", "hook"]:
 			if item_buttons[k].visible:
-				item_buttons[k].position = Vector2(14, y)
-				y -= 74
+				item_buttons[k].position = Vector2(12, y)
+				y -= ITEM_SIZE.y + 10
 	for k in lantern_buttons:
 		if k == game.setting:
 			UI.lit(lantern_buttons[k])
@@ -2665,7 +2674,7 @@ func _show_title() -> void:
 		_center(hints, modal, by + 152, 340)
 	var rec_line := Record.summary(record)
 	if rec_line != "":
-		var rl := _label(rec_line.to_upper(), 15, UI.DIM, UI.head())
+		var rl := _label(rec_line.to_upper(), 15, Color(UI.TEXT, 0.86), UI.head())
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rl.add_theme_constant_override("outline_size", 8)
 		rl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
@@ -2680,22 +2689,24 @@ func _show_title() -> void:
 	bug.add_theme_font_size_override("font_size", 18)
 	bug.add_theme_font_override("font", UI.italic())
 	for st in ["font_color", "font_hover_color", "font_focus_color"]:
-		bug.add_theme_color_override(st, Color(UI.DIM, 0.85))
+		bug.add_theme_color_override(st, Color(UI.TEXT, 0.8))
 	bug.add_theme_color_override("font_pressed_color", UI.AMBER)
 	bug.add_theme_constant_override("outline_size", 8)   # it sits on bright wet cobbles: keep it readable
 	bug.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	bug.pressed.connect(_open_report)
 	_center(bug, modal, by + 212, 200)
 	title_report = bug
-	var foot := _label("Ring the bell before your oil runs out.", 17, UI.DIM, UI.italic())
+	var foot := _label("Ring the bell before your oil runs out.", 17, Color(UI.TEXT, 0.86), UI.italic())
+	foot.add_theme_constant_override("outline_size", 8)   # on bright wet cobbles
+	foot.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center(foot, modal, _ui_h() - 64, UI_W)
 	# the exact build, small and low, so a tester can quote it
-	var ver := _label(_build_tag(), 14, Color(UI.DIM, 0.6), UI.head())
+	var ver := _label(_build_tag(), 15, Color(UI.TEXT, 0.88), UI.head())   # quotable: light, not faint
 	ver.name = "BuildTag"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ver.add_theme_constant_override("outline_size", 6)
+	ver.add_theme_constant_override("outline_size", 8)
 	ver.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	_center(ver, modal, _ui_h() - 30, UI_W)
 	title_build = ver
