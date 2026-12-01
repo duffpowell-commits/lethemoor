@@ -126,7 +126,7 @@ func _letter_checks() -> void:
 		var g: MeshInstance3D = letter_gleams[best]
 		var names := {Fog.Lantern.HOODED: "hooded", Fog.Lantern.NORMAL: "normal", Fog.Lantern.BRIGHT: "bright"}
 		await _shot(prefix + "letter_" + names[setting])
-		var lit_ok: bool = game.fog.get_state(best) != Fog.DARK
+		var lit_ok: bool = game.fog.get_state(best) == Fog.LIT
 		if setting == Fog.Lantern.HOODED:
 			_ok("LETTER GLEAM HOODED HIDDEN", not g.visible)
 		elif setting == Fog.Lantern.NORMAL:

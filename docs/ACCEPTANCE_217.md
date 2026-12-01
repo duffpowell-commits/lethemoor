@@ -1,8 +1,8 @@
 # Build 217 candidate: acceptance evidence (Dec 1, 2026)
 
 PR #85, draft. Base: PR #84 exact head `cd0a371a16bd6112f7fd663c764d9d773d8f3bd8` (harbor readability, kept as is).
-Live is still build 216 (`ab65ef5`). **No merge or publication until acceptance**: Grok plays the first night on
-the exact PR head, fresh-eyes review passes, CI is green. Blitzo's 7.5/10 on build 216 was from code
+Live is still build 216 (`ab65ef5`). **No merge or publication until acceptance**: an outside first-night playtest on
+the exact PR head, fresh-eyes review passes, CI is green. The last outside rating of build 216 (7.5/10, provisional) was from code
 inspection, not a completed playthrough.
 
 ## What changed on top of #84 (look/UI only)
@@ -11,7 +11,7 @@ inspection, not a completed playthrough.
 |---|---|---|
 | Exact build on the title | `BUILD <run> · <sha>` from CI's `res://build.txt`, 14 pt, dim, bottom of the title; `DEV BUILD` locally. Bug reports already carried the raw stamp. | `scripts/build_info.gd` (pure, tested), `fp_view._show_title` |
 | REPORT A BUG off the title stack | Title button → quiet italic "Report a bug" text link, 200×48 touch target. Pause menu keeps REPORT A BUG unchanged. | `fp_view._show_title` |
-| Letter gleam at NORMAL | Small warm additive glint on the page's nail. Shows only on an unread letter on a seen (not dark) tile with the lantern not hooded: 0.85 strength at NORMAL, 0.35 at BRIGHT (the page is lit then), slow soft pulse. Off when read. Fog stays the rule: a never-seen tile 3 away at NORMAL stays dark, so no gleam there. Collection unchanged (still BRIGHT + standing on it). | `fp_view` `letter_gleams`, `_gleam_level` |
+| Letter gleam at NORMAL | Small warm additive glint on the page's nail. Shows only on an unread letter on a tile in the lantern's light (LIT) with the lantern not hooded: 0.85 strength at NORMAL, 0.35 at BRIGHT (the page is lit then), slow soft pulse. Off when read. Fog stays the rule: a never-seen tile 3 away at NORMAL stays dark, so no gleam there. Collection unchanged (still BRIGHT + standing on it). | `fp_view` `letter_gleams`, `_gleam_level` |
 | POUR/SPARK timing | **Demonstrated defect, fixed.** Night 0, first-timer pilot, hints on: picking up the boathook on turn 5 shows POUR OIL, but the OIL SLICK note waited for a thrall in the light or the first pour, so 3 oil could go blind ([before](renders/accept_before_fix_slick_note_after_pour.png): the note only after pouring). Now the note is also due while the hook is in hand, so it follows THE BOATHOOK note on the same turn. Test `test_pour_explained_when_hook_shows_it`, seen failing first. Not fixed (not demonstrated): a Stalker sighting also shows POUR; the note then waits for a thrall, per the earlier "THRALLS before OIL SLICK" decision. | `scripts/lessons.gd` |
 
 Not changed: simulation (`scripts/sim/`), progression/record, save format, signing key, URLs, updater, approved art and audio, maps. No second ward, no new gameplay.
@@ -65,5 +65,5 @@ No first-touch defect found: the first tap on the page begins the night in both 
 ## What this does NOT prove
 
 Desktop WebKit on Linux is not iPhone Safari; llvmpipe is not a phone GPU. No physical Android/iPhone run, FPS, audio mix
-or human enjoyment is claimed. Grok's first-night play on the exact head is the acceptance step still owed.
+or human enjoyment is claimed. An outside first-night playtest on the exact head is the acceptance step still owed.
 CI on the exact head (tests, full capture, fixed-key signed APK + web export) is linked from the PR.

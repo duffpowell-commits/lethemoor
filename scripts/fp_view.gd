@@ -495,7 +495,7 @@ func _build_world() -> void:
 		tile_base[Vector2i(-200 - np.x, -200 - np.y)] = pm2.albedo_color
 		letter_mats[np] = pm2
 		# a faint warm gleam on the nail head, so an unread page can be found at NORMAL flame without
-		# burning bright. Unshaded and tiny; it sleeps when hooded, in the dark and once read.
+		# burning bright. Unshaded and tiny; it sleeps when hooded, outside the light and once read.
 		var gleam := MeshInstance3D.new()
 		var gq := QuadMesh.new()
 		gq.size = Vector2(0.14, 0.14)
@@ -1014,10 +1014,10 @@ func _gleam_tex() -> GradientTexture2D:
 
 
 ## Strength of an unread letter's gleam (0 = hidden). Look only: no rule reads it.
-## Seen tile, unread, lantern not hooded. NORMAL gets the full (still faint) gleam; BRIGHT
+## Lit tile, unread, lantern not hooded. NORMAL gets the full (still faint) gleam; BRIGHT
 ## lights the page itself, so the gleam steps back.
 func _gleam_level(lp: Vector2i) -> float:
-	if game.letters_read.has(lp) or fog.get_state(lp) == Fog.DARK:
+	if game.letters_read.has(lp) or fog.get_state(lp) != Fog.LIT:   # in the light only: a remembered page in the dark stays dark
 		return 0.0
 	var eff: int = game.effective()
 	if eff == Fog.Lantern.HOODED:

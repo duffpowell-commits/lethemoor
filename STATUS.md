@@ -24,7 +24,7 @@ Nov 24: Eyes (`docs/EYES.md`). A cloud session can play the night itself (tap, s
 
 ## Current state
 
-- **Build 217 candidate (Dec 1): PR #85, draft, not merged, not published.** #84 harbor readability unchanged, plus: exact build stamp on the title, title REPORT A BUG → quiet link (still in Pause), faint nail gleam on unread letters at NORMAL, OIL SLICK note now shows when the boathook reveals POUR (demonstrated defect). No sim/save/signing/URL/art/audio change; 94 tests; bots identical to baseline; full `ART PASS`; Chromium + WebKit touch/save pass. Evidence: `docs/ACCEPTANCE_217.md`. Owed before merge: Grok plays the first night on the exact head, fresh-eyes PASS, green CI.
+- **Build 217 candidate (Dec 1): PR #85, draft, not merged, not published.** #84 harbor readability unchanged, plus: exact build stamp on the title, title REPORT A BUG → quiet link (still in Pause), faint nail gleam on unread letters at NORMAL, OIL SLICK note now shows when the boathook reveals POUR (demonstrated defect). No sim/save/signing/URL/art/audio change; 94 tests; bots identical to baseline; full `ART PASS`; Chromium + WebKit touch/save pass. Evidence: `docs/ACCEPTANCE_217.md`. Owed before merge: an outside first-night playtest on the exact head, fresh-eyes PASS, green CI.
 - **Readability preview (Nov 30, not integrated):** recovered on isolated `preview/harbor-readability` from main `c1811d0`. Real HIGH/LOW desktop Compatibility renders at 540×960, 360×640 and 960×540; 92 rule tests and 500-night parity. See [preview verification](docs/HARBOR_READABILITY_PREVIEW.md) for gallery, limits and remaining gates. Build 216 remains live.
 
 - **Integrated:** PRs #76, #77, #78, #79 merged after CI and independent fresh-eyes passes. Exact merge commits in `docs/BUILD_LOG.md`.
@@ -89,4 +89,4 @@ Nov 24: Eyes (`docs/EYES.md`). A cloud session can play the night itself (tap, s
 - 2026-11-20. Fluid moves: a swipe fires mid-drag, the next move queues, hold to keep walking, steps chain.
 - 2026-11-19. Slice finished through painted art, nightmare thrall, verdict card, and in-app APK updates.
 
-Updated 2026-11-30.
+Updated 2026-12-01.
