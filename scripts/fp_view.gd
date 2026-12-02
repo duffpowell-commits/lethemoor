@@ -2384,7 +2384,7 @@ func _draw_map() -> void:
 		if fog.get_state(cp) == Fog.DARK:
 			continue
 		if absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y) > 1 and not walked.has(cp):
-			continue   # the marks beside you, plus every one you've stood on: a trail back to the last fork (an open hall is all forks)   # only the marks near you: an open hall is all forks, and a field of arrows says nothing
+			continue   # the marks beside you, plus every one you've stood on: a trail back to the last fork (an open hall is all forks)
 		var cq := _map_xf(Vector2(cp) + Vector2(0.5, 0.5))
 		var cf := _map_fade(cq)
 		if cf <= 0.0:
@@ -2842,7 +2842,7 @@ func _show_title() -> void:
 		for b: Button in guarded:
 			b.disabled = true
 		get_tree().create_timer(TITLE_TAP_GRACE).timeout.connect(func():
-			for b: Button in guarded:
+			for b in guarded:   # untyped: a title rebuilt on resize frees these, and a typed loop var errors on a freed one
 				if is_instance_valid(b):
 					b.disabled = false)
 	# a night can't be resumed after the app closes (only the record is saved): say so up front
@@ -3052,8 +3052,6 @@ func _teach(event: String = "") -> void:
 	if top != "":
 		pending_notes.erase(top)
 		_show_card(top)
-		return
-	if one_a_turn:
 		return
 	var id := ""
 	for ev in [event] + turn_events:
