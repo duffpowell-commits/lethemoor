@@ -428,29 +428,48 @@ func test_held_danger_note_dropped_when_no_longer_true() -> void:
 	check(not Lessons.still_due("down", b), "held IT'S DOWN is dropped when nothing is down (it's back up)")
 	b.thralls[0].pos = b.hunter + Vector2i.LEFT
 	b.thralls[0]["stun"] = 2
+	b.set_lantern(Fog.Lantern.HOODED)   # shoved past while hooded: it's beside you but not lit
+	check(not Lessons._now("down", b, ""), "set-up: hooded, the downed one beside you isn't lit")
 	check(Lessons.still_due("down", b), "held IT'S DOWN stays while the one you shoved past is still down beside you")
 	check(Lessons.CARDS.stalker[1].contains("face her") and Lessons.CARDS.stalker[1].contains("Three turns") \
 			and Night.STALKER_RECOIL == 3, "the bride's note says what test_held_light_drives_the_bride_off proves")
 
 
 func test_lunge_note_advice_works() -> void:
-	# IT LUNGED says: in front of you, step back; behind you, walk on. Play both and check you're never caught.
-	var g = Night.start("#############\n#.....H.T...#\n#############")
-	g.facing = Vector2i.RIGHT
-	var ev: Array = g.wait()   # it crouches
-	ev = g.wait()             # it lunges, landing beside you
-	check("lunge" in ev, "set-up: it lunged from in front")
-	for i in 4:
-		ev = g.step_dir(-g.facing)   # step back, eyes on it
-		check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not g.dead, "stepping back after a lunge in front: not caught (turn %d)" % i)
-	var h = Night.start("#############\n#...T.H.....#\n#############")
-	h.facing = Vector2i.RIGHT   # it's behind you
-	ev = h.wait()
-	ev = h.wait()
-	check("lunge" in ev, "set-up: it lunged from behind")
-	for i in 4:
-		ev = h.step_dir(h.facing)    # walk on
-		check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not h.dead, "walking on after a lunge from behind: not caught (turn %d)" % i)
+	# IT LUNGED says: in front of you, step back; behind you, walk on; beside you, step either way.
+	# Play each and check you really moved away (a refused step costs nothing, so "not caught" alone proves nothing).
+	for case in [["in front", "#############\n#.....H.T...#\n#############", Vector2i.RIGHT, "back"],
+			["behind", "#############\n#...T.H.....#\n#############", Vector2i.RIGHT, "on"],
+			["beside", "###########\n#.........#\n#..H......#\n#.........#\n#..T......#\n###########", Vector2i.RIGHT, "side"]]:
+		var g = Night.start(case[1])
+		g.facing = case[2]
+		var ev: Array = g.wait()
+		ev = g.wait()
+		check("lunge" in ev, "set-up (%s): it lunged" % case[0])
+		var th: Dictionary = g.thralls[0]
+		for i in 4:
+			var before: Vector2i = g.hunter
+			var gap0: int = absi(th.pos.x - g.hunter.x) + absi(th.pos.y - g.hunter.y)
+			match case[3]:
+				"back": ev = g.step_dir(-g.facing)
+				"on": ev = g.step_dir(g.facing)
+				"side": ev = g.step_dir(g.facing)   # it's below you, you face right: a step to either side
+			check(g.hunter != before, "%s, turn %d: the advised step is open and you took it" % [case[0], i])
+			check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not g.dead, "%s, turn %d: not caught" % [case[0], i])
+			var gap1: int = absi(th.pos.x - g.hunter.x) + absi(th.pos.y - g.hunter.y)
+			check(gap1 >= 2, "%s, turn %d: it's not beside you after your step (gap %d -> %d)" % [case[0], i, gap0, gap1])
+		# and the wrong move really is wrong: step toward it (refused while lit) or stand still gets you grabbed
+		var w = Night.start(case[1])
+		w.facing = case[2]
+		w.wait()
+		w.wait()
+		var caught := false
+		for i in 3:
+			var e2: Array = w.wait()
+			if "torn_free" in e2 or "grabbed" in e2 or "taken" in e2 or w.dead:
+				caught = true
+				break
+		check(caught, "%s: standing still after the lunge gets you caught" % case[0])
 
 
 func test_lessons_teach_in_order() -> void:

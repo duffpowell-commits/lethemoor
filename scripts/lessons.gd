@@ -22,7 +22,7 @@ const CARDS := {
 	"horror": ["THRALLS",
 		"They come to light. BRIGHT is seen from 8 tiles, NORMAL from 5, HOODED only up close. One beside you on its turn grabs you. The first time each night you tear free, spilling 10 oil (twice, your first nights). After that, it's death.\n\nThey shamble, a step every other turn. But two tiles off they crouch, then lunge, and one held under BRIGHT light two turns stops shambling. Close up they make no sound at all. Wet prints on the stones mean one passed here."],
 	"lunge": ["IT LUNGED",
-		"Two tiles off and seeing your light, a thrall crouches for a turn, then jerks a tile at you. Then it must rest a few turns.\n\nYour move: get away from it. In front of you, step back; behind you, walk on. Each step buys room. Standing still is death."],
+		"Two tiles off and seeing your light, a thrall crouches for a turn, then jerks a tile at you. Then it must rest a few turns.\n\nYour move: get away from it. In front of you, step back; behind you, walk on; beside you, step either way and don't turn. Each step buys room."],
 	"torn": ["IT HAD YOU",
 		"A thrall got its hands on you. You tore free, but the lantern slopped 10 oil. It is down for a few turns and has lost you: get away, or shove right past it.\n\nYour first nights give you two escapes like that. After that, one. The next one that reaches you keeps you."],
 	"down": ["IT'S DOWN",

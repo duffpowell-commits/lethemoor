@@ -2630,7 +2630,7 @@ func _refresh_hud() -> void:
 		"ignite": "The spark catches. Fire runs along the oil.",
 		"burned": "Something burns in the oil. It doesn't scream.",
 		"crouch": "It crouches, low and still, watching the flame. Move.",
-		"lunge": "It lunges, a pace gone in a heartbeat. Backing off won't stop it coming.",
+		"lunge": "It lunges, a pace gone in a heartbeat. Get away from it: it must rest now.",
 		"torn_free": "Cold hands had you. You tore free and the lantern slopped oil. Next time it won't let go." if game.torn_free \
 				else "Cold hands had you. You tore free, spilling oil. It's lost you for now: get away, or shove past it.",
 		"shoved_past": "You shoulder past the limp thing. It's behind you now. Keep going.",
