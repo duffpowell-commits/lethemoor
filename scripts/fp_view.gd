@@ -2649,6 +2649,14 @@ func _refresh_hud() -> void:
 			if cue in turn_events:
 				extra = said[cue]
 				break
+	if last_event == "cant_pour":   # say which (Blitzo, 90f7198: one line for two causes read as a bug)
+		var t: Vector2i = game.hunter + game.facing
+		if game.oil < Night.SLICK_OIL:
+			extra = "Not enough oil to pour: it takes %d." % Night.SLICK_OIL
+		elif room.is_wall(t):
+			extra = "Stone in front of you. Face open floor to pour."
+		elif game.slicks.has(t):
+			extra = "That stone is already soaked. Back off a step to pour more, or SPARK it."
 	if extra != "" and last_event == "blocked" and game.chalk.has(game.hunter):
 		extra += " The chalk here says " + _way_word(game.chalk[game.hunter]).to_lower() + "."
 	if extra != "":
