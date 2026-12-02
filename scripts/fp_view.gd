@@ -1938,7 +1938,8 @@ func _build_hud() -> void:
 	hud.add_child(map_legend)
 	chalk_cue = _label("", 20, Color(0.97, 0.97, 0.92), UI.head())
 	chalk_cue.position = Vector2(14, TOP_H + 12)
-	chalk_cue.size = Vector2(UI_W - MAP_SIZE.x - 40, 30)
+	chalk_cue.size = Vector2(UI_W - MAP_SIZE.x - 40, 56)
+	chalk_cue.autowrap_mode = TextServer.AUTOWRAP_WORD   # never runs under the chart
 	chalk_cue.add_theme_constant_override("outline_size", 8)
 	chalk_cue.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
 	chalk_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2270,7 +2271,7 @@ func _chalk_words() -> String:
 		parts.append("%d %s" % [absi(ahead), "AHEAD" if ahead > 0 else "BEHIND"])
 	if right != 0:
 		parts.append("%d %s" % [absi(right), "RIGHT" if right > 0 else "LEFT"])
-	return "CHALK MARK: " + " · ".join(parts)
+	return "CHALK: " + ", ".join(parts)   # short: the line sits left of the chart
 
 
 ## A grid direction said relative to the way you face.
