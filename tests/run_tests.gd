@@ -424,7 +424,10 @@ func test_held_danger_note_dropped_when_no_longer_true() -> void:
 	b.facing = Vector2i.LEFT
 	check(not Lessons.still_due("behind", b), "held BEHIND YOU is dropped once you face it")
 	check(Lessons.still_due("lunge", b) and Lessons.still_due("torn", b) and Lessons.still_due("panic", b) \
-			and Lessons.still_due("rose", b), "event notes (it happened) are kept and shown late")
+			and Lessons.still_due("rose", b) and Lessons.still_due("down", b), "event notes (it happened) are kept and shown late")
+	check(Lessons.CARDS.stalker[1].contains("face her") and Lessons.CARDS.stalker[1].contains("Three turns"), "the bride's note ends on the move that works (face her, keep her lit, 3 turns)")
+	check(Night.STALKER_RECOIL == 3, "the bride note's 'three turns' matches STALKER_RECOIL")
+	check(Lessons.CARDS.lunge[1].contains("step back") and Night.LUNGE_COOLDOWN > 0, "the lunge note's 'it must rest' matches LUNGE_COOLDOWN")
 
 
 func test_lessons_teach_in_order() -> void:

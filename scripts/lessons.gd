@@ -22,7 +22,7 @@ const CARDS := {
 	"horror": ["THRALLS",
 		"They come to light. BRIGHT is seen from 8 tiles, NORMAL from 5, HOODED only up close. One beside you on its turn grabs you. The first time each night you tear free, spilling 10 oil (twice, your first nights). After that, it's death.\n\nThey shamble, a step every other turn. But two tiles off they crouch, then lunge, and one held under BRIGHT light two turns stops shambling. Close up they make no sound at all. Wet prints on the stones mean one passed here."],
 	"lunge": ["IT LUNGED",
-		"Two tiles off and seeing your light, a thrall crouches for a turn, then jerks a tile at you. Backing off doesn't stop it coming; it only buys room. Then it must rest a few turns.\n\nMove now: back off, hook it, or step round a corner. Standing still is death."],
+		"Two tiles off and seeing your light, a thrall crouches for a turn, then jerks a tile at you. Backing off doesn't stop it coming; it only buys room. Then it must rest a few turns.\n\nYour move: step back now. After a lunge it must rest a few turns, so every step buys room. Standing still is death."],
 	"torn": ["IT HAD YOU",
 		"A thrall got its hands on you. You tore free, but the lantern slopped 10 oil. It is down for a few turns and has lost you: get away, or shove right past it.\n\nYour first nights give you two escapes like that. After that, one. The next one that reaches you keeps you."],
 	"down": ["IT'S DOWN",
@@ -30,7 +30,7 @@ const CARDS := {
 	"rose": ["THE DEAD GET UP",
 		"Not every body is dead. Some lie still till you've walked past and look away, then rise behind you.\n\nGetting up costs it a turn. Keep bodies in front of you, or give them a wide berth."],
 	"stalker": ["THE BRIDE",
-		"She cannot move while she is lit and you are looking at her. Turn away or let the light fall, and she comes.\n\nHold your light on her and she can't bear it for long: she goes back into the dark. She always finds you again. When the night goes silent, she is close. Never turn your back."],
+		"She cannot move while she is lit and you are looking at her. Turn away or let the light fall, and she comes.\n\nShe always finds you again. When the night goes silent, she is close.\n\nYour move: turn to face her and keep her in your light (BRIGHT if she's far). Three turns of that and she's gone."],
 	"flicker": ["THE FLAME GUTTERS",
 		"A flicker means something you can't see stands within 3 tiles. A red mark on the rim of the chart shows which way it is. Walls don't stop it: it may be in the next corridor."],
 	"letter": ["LETTERS",
@@ -74,7 +74,7 @@ static func urgent_due(game, seen: Dictionary, events: Array) -> Array:
 
 ## Danger notes about something that HAPPENED (a lunge, a grab, a body rising, a panic): still true a
 ## turn later, so a held one is shown late. The rest describe the situation now, and are re-checked.
-const EVENT_NOTES := ["lunge", "torn", "rose", "panic"]
+const EVENT_NOTES := ["lunge", "torn", "rose", "panic", "down"]   # down: often from shoving past, which is an event
 
 
 ## Whether a danger note held back for a later turn should still be shown: event notes always;
