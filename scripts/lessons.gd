@@ -72,6 +72,19 @@ static func urgent_due(game, seen: Dictionary, events: Array) -> Array:
 	return out
 
 
+## Danger notes about something that HAPPENED (a lunge, a grab, a body rising, a panic): still true a
+## turn later, so a held one is shown late. The rest describe the situation now, and are re-checked.
+const EVENT_NOTES := ["lunge", "torn", "rose", "panic"]
+
+
+## Whether a danger note held back for a later turn should still be shown: event notes always;
+## situation notes (behind, horror, stalker, flicker, down) only while they're still true now.
+static func still_due(id: String, game) -> bool:
+	if id in EVENT_NOTES:
+		return true
+	return _now(id, game, "")
+
+
 ## The most pressing of `ids` (danger notes), or "" if none.
 static func most_urgent(ids: Array) -> String:
 	for id: String in URGENT:

@@ -3026,8 +3026,10 @@ func _teach(event: String = "") -> void:
 	# an earlier turn only wins if nothing more pressing is due now; the HUD and sound cues never wait.
 	var one_a_turn: bool = not capture_mode and last_card_turn == game.turn
 	var urgent_now: Array = Lessons.urgent_due(game, seen, [event] + turn_events)
-	for held: String in pending_notes:
-		if not seen.has(held) and not held in urgent_now:
+	for held: String in pending_notes.duplicate():
+		if seen.has(held) or not Lessons.still_due(held, game):
+			pending_notes.erase(held)   # no longer true (or seen): dropped; it comes back when it's next due
+		elif not held in urgent_now:
 			urgent_now.append(held)
 	if one_a_turn:
 		for id: String in urgent_now:   # hold them all; each comes on its own later turn, most pressing first

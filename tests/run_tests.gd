@@ -414,6 +414,19 @@ func test_danger_notes_most_pressing_first() -> void:
 	check(not "lunge" in Lessons.urgent_due(g, {"goal": true, "lunge": true}, ["lunge"]), "a seen note is never due again")
 
 
+func test_held_danger_note_dropped_when_no_longer_true() -> void:
+	# a danger note held for a later turn (one card a turn) is shown only if it still applies:
+	# BEHIND YOU a turn after you turned to face it would be wrong (review of 88ae63a)
+	var b = Night.start("########\n#..H...#\n########\n")
+	b.facing = Vector2i.RIGHT
+	b.thralls.append({"pos": Vector2i(1, 1), "kind": "thrall", "target": null, "last_seen": null})
+	check(Lessons.still_due("behind", b), "held BEHIND YOU still applies while it's at your back")
+	b.facing = Vector2i.LEFT
+	check(not Lessons.still_due("behind", b), "held BEHIND YOU is dropped once you face it")
+	check(Lessons.still_due("lunge", b) and Lessons.still_due("torn", b) and Lessons.still_due("panic", b) \
+			and Lessons.still_due("rose", b), "event notes (it happened) are kept and shown late")
+
+
 func test_lessons_teach_in_order() -> void:
 	var Lessons = load("res://scripts/lessons.gd")
 	var g = Night.start(FileAccess.get_file_as_string("res://rooms/one_night.txt"))
