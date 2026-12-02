@@ -18,6 +18,13 @@ Draft, stacked on #85 (`829ce0b`). Not merged, not released. Source list: Blitzo
    `flicker` joins the danger notes; chart zoomed closer (MAP_CELL 12 -> 15) with bigger, brighter unexplored-edge
    dots; status strip 21 px near-white; lantern captions 11 -> 13 px on slightly wider plates (WAIT 86 wide).
 
+5. **Blitzo 6017d14 findings** (commit 6): GOT IT sits at one fixed spot above the bottom panel on every note;
+   while a chalk mark is in your light a HUD line says what it means ("CHALK SAYS: TURN RIGHT", same info as the
+   floor chalk, fog-true); a legend under the chart ("••• UNEXPLORED  ↑ CHALK"); tap the chart to enlarge it (x1.75),
+   tap again to shrink; chart chalk arrows bigger and only within 3 tiles; hint line upright 22 px and shorter;
+   DREAD 17 px; move-buttons lantern captions back to 13 px (TILES was clipped); GOT IT pulse tween owned by the button.
+   Not done (out of scope, Duff's call): resuming a night after a reload. No build saves a night in progress.
+
 Not changed: `scripts/sim/`, rooms, geometry, mechanics, assets, `project.godot` (name/package), `user://` path,
 settings keys, signing.
 

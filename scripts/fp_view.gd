@@ -220,6 +220,11 @@ var bottom_panel: ColorRect
 var pad_on := false                # the old move pad; off = swipes are the controls
 var menu_items := {}               # menu label (before any colon) -> button, for the capture
 var minimap: Control
+var map_paper: TextureRect
+var map_legend: Control            # "• UNEXPLORED  ↑ CHALK" under the chart (drawn: no symbol fonts on web)
+var map_big := false               # tap the chart: it grows so you can read it, tap again to shrink
+const MAP_BIG := 1.75
+var chalk_cue: Label               # first nights: what the chalk in your light says, in words
 var map_rot := 0.0                  # the chart turns so what's ahead is up (unless NORTH UP)
 var map_north_up := true            # north up by default: a turning chart made dead ends read as ways out
 var end_screen: Control
@@ -1893,7 +1898,7 @@ func _build_hud() -> void:
 	spill_label.position = Vector2(190, 55)
 	spill_label.modulate.a = 0.0
 	top.add_child(spill_label)
-	dread_label = _label("DREAD", 16, UI.TEXT, UI.head())
+	dread_label = _label("DREAD", 17, UI.TEXT, UI.head())
 	dread_label.position = Vector2(318, 41)
 	top.add_child(dread_label)
 	dread_bar = Control.new()
@@ -1907,7 +1912,9 @@ func _build_hud() -> void:
 	minimap = Control.new()
 	minimap.size = MAP_SIZE
 	minimap.position = Vector2(UI_W - 10 - minimap.size.x, TOP_H + 8)
-	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap grows / shrinks it
+	minimap.gui_input.connect(_on_map_tap)
+	minimap.pivot_offset = Vector2(MAP_SIZE.x, 0)        # it grows down and left from its corner
 	minimap.draw.connect(_draw_map)
 	var paper := TextureRect.new()   # the chart paper sits under the drawing (a node: its round alpha holds)
 	paper.texture = _tex("map_parchment")
@@ -1918,8 +1925,23 @@ func _build_hud() -> void:
 	paper.position = minimap.position + minimap.size / 2.0 - Vector2(MAP_R, MAP_R)
 	paper.modulate = Color(0.82, 0.78, 0.74)
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.pivot_offset = minimap.position + Vector2(MAP_SIZE.x, 0) - paper.position
+	map_paper = paper
 	hud.add_child(paper)
 	hud.add_child(minimap)
+	map_legend = Control.new()
+	map_legend.size = Vector2(MAP_SIZE.x, 24)
+	map_legend.position = minimap.position + Vector2(0, MAP_SIZE.y + 2)
+	map_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_legend.draw.connect(_draw_map_legend)
+	hud.add_child(map_legend)
+	chalk_cue = _label("", 20, Color(0.97, 0.97, 0.92), UI.head())
+	chalk_cue.position = Vector2(14, TOP_H + 12)
+	chalk_cue.size = Vector2(UI_W - MAP_SIZE.x - 40, 30)
+	chalk_cue.add_theme_constant_override("outline_size", 8)
+	chalk_cue.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+	chalk_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(chalk_cue)
 
 	var bottom := ColorRect.new()
 	bottom.color = UI.INK
@@ -1929,7 +1951,7 @@ func _build_hud() -> void:
 	hud.add_child(bottom)
 	_wing(bottom, UI.INK)
 	_rule(bottom, 0)
-	status_label = _label("", 21, Color(1.0, 0.96, 0.88), UI.italic())
+	status_label = _label("", 22, Color(1.0, 0.96, 0.88))   # upright: italic read thin at phone size
 	status_label.position = Vector2(14, 4)
 	status_label.size = Vector2(UI_W - 28, 54)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -1990,7 +2012,7 @@ func _layout_bottom() -> void:
 		var b: Button = lantern_buttons[s]
 		b.position = Vector2(x, 60)
 		b.size = Vector2(162 if pad_on else 136, 56)
-		b.add_theme_font_size_override("font_size", 14 if pad_on else 13)
+		b.add_theme_font_size_override("font_size", 13)
 		x += 174 if pad_on else 142
 	for k in move_buttons:
 		move_buttons[k].visible = pad_on
@@ -2171,6 +2193,74 @@ func _draw_dread() -> void:
 	dread_bar.draw_rect(Rect2(Vector2(-2, -2), r.size + Vector2(4, 4)), UI.BRASS_DIM, false, 1.0)
 
 
+## Tap the chart: it grows (MAP_BIG) so a phone held at arm's length can read it; tap again to shrink.
+func _on_map_tap(event: InputEvent) -> void:
+	var press: bool = event is InputEventScreenTouch and event.pressed
+	press = press or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if not press or _sheet_up():
+		return
+	map_big = not map_big
+	var k := MAP_BIG if map_big else 1.0
+	for n: Control in [minimap, map_paper]:
+		n.scale = Vector2(k, k)
+	map_legend.position = minimap.position + Vector2(0, MAP_SIZE.y * k + 2)
+	if map_big:
+		map_legend.position.x = minimap.position.x + MAP_SIZE.x * (1.0 - k)
+	map_legend.size.x = MAP_SIZE.x * k
+	map_legend.queue_redraw()
+	minimap.accept_event()
+
+
+## The key under the chart: three amber dots = an edge you haven't seen past; a chalk arrow = chalk.
+func _draw_map_legend() -> void:
+	var f: Font = UI.head()
+	var fs := 14
+	var y := 16.0
+	var x := 4.0
+	for k in 3:
+		var dq := Vector2(x + 4.0 + k * 7.0, y - 4.5)
+		map_legend.draw_circle(dq, 3.4, Color(0.05, 0.03, 0.02, 0.9))
+		map_legend.draw_circle(dq, 2.4, Color(1.0, 0.82, 0.4))
+	x += 28.0
+	map_legend.draw_string_outline(f, Vector2(x, y), "UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.015, 0.01, 0.95))
+	map_legend.draw_string(f, Vector2(x, y), "UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+	if game == null or game.chalk.is_empty():
+		return
+	x += f.get_string_size("UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+	var a := Vector2(x + 5.0, y - 4.5)
+	var chalk_col := Color(0.98, 0.98, 0.94)
+	map_legend.draw_colored_polygon(PackedVector2Array([a + Vector2(0, -7), a + Vector2(5, 0), a + Vector2(0, -2), a + Vector2(-5, 0)]), chalk_col)
+	map_legend.draw_line(a + Vector2(0, -2), a + Vector2(0, 5), chalk_col, 2.0)
+	x += 14.0
+	map_legend.draw_string_outline(f, Vector2(x, y), "CHALK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.015, 0.01, 0.95))
+	map_legend.draw_string(f, Vector2(x, y), "CHALK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+
+
+## The chalk mark nearest you that your light is on, said in words relative to the way you face
+## ("" if none). Only what's lit: the same thing the floor shows, made readable (Blitzo, 6017d14).
+func _chalk_words() -> String:
+	var best := Vector2i(-1, -1)
+	var bd := 99
+	for cp: Vector2i in game.chalk:
+		if fog.get_state(cp) != Fog.LIT:
+			continue
+		var dd: int = absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y)
+		if dd < bd:
+			bd = dd
+			best = cp
+	if bd > 3:
+		return ""
+	var d: Vector2i = game.chalk[best]
+	var f: Vector2i = game.facing
+	if d == f:
+		return "CHALK SAYS: AHEAD"
+	if d == -f:
+		return "CHALK SAYS: TURN BACK"
+	if d == Vector2i(-f.y, f.x):
+		return "CHALK SAYS: TURN RIGHT"
+	return "CHALK SAYS: TURN LEFT"
+
+
 ## The corner map: a round scrap of old chart under a brass ring. North is up by default (MENU -> MAP:
 ## TURNS WITH YOU swings it so what's ahead is up, the brass N running round the ring). The paper is
 ## darkened where you know nothing; floor you remember is bright cream, floor in your light glows warm,
@@ -2264,6 +2354,8 @@ func _draw_map() -> void:
 	for cp: Vector2i in game.chalk:
 		if fog.get_state(cp) == Fog.DARK:
 			continue
+		if absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y) > 3:
+			continue   # only the marks near you: an open hall is all forks, and a field of arrows says nothing
 		var cq := _map_xf(Vector2(cp) + Vector2(0.5, 0.5))
 		var cf := _map_fade(cq)
 		if cf <= 0.0:
@@ -2271,8 +2363,8 @@ func _draw_map() -> void:
 		var cd := Vector2(game.chalk[cp]).rotated(map_rot)
 		var cs := Vector2(-cd.y, cd.x)
 		var chalk_col := Color(0.98, 0.98, 0.94, cf)
-		minimap.draw_colored_polygon(PackedVector2Array([cq + cd * c * 0.55, cq + cs * c * 0.4, cq + cd * c * 0.1, cq - cs * c * 0.4]), chalk_col)
-		minimap.draw_line(cq + cd * c * 0.1, cq - cd * c * 0.45, chalk_col, 2.0, true)
+		minimap.draw_colored_polygon(PackedVector2Array([cq + cd * c * 0.7, cq + cs * c * 0.5, cq + cd * c * 0.15, cq - cs * c * 0.5]), chalk_col)
+		minimap.draw_line(cq + cd * c * 0.15, cq - cd * c * 0.55, chalk_col, 3.0, true)
 	for th in game.thralls:
 		if th.get("gone", false):
 			continue   # burned: no mark
@@ -2546,7 +2638,7 @@ func _refresh_hud() -> void:
 	elif atmosphere_caption:
 		s = "A distant, wavering note. Then silence."
 	if game.turn < 3 and extra == "":
-		s = "Swipe up to walk (hold to keep going), down to back away, sideways to turn. Find the bell."
+		s = "Swipe up to walk (hold to keep going), sideways to turn. Find the bell."
 	status_label.text = s
 	if item_buttons:
 		item_buttons.hook.visible = game.hook_wear > 0
@@ -2579,6 +2671,10 @@ func _refresh_hud() -> void:
 			UI.unlit(lantern_buttons[k])
 	if minimap:
 		minimap.queue_redraw()
+	if map_legend:
+		map_legend.queue_redraw()
+	if chalk_cue:
+		chalk_cue.text = _chalk_words()
 
 
 # ---------------------------------------------------------------- title, field notes, guide
@@ -2759,16 +2855,22 @@ func _show_card(id: String) -> void:
 	ok.custom_minimum_size = Vector2(0, 68)
 	ok.add_theme_font_size_override("font_size", 22)
 	ok.pressed.connect(_close_card.bind(id))
-	box.add_child(ok)
 	card_ok = ok
-	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
-	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nudge.modulate.a = 0.0
-	box.add_child(nudge)
-	card_nudge = nudge
 	card.custom_minimum_size.x = 512
 	card.position = Vector2((UI_W - 512) / 2.0, TOP_H + 40)
 	modal.add_child(card)
+	# GOT IT always sits in the same place, just above the bottom panel, whatever the note's length
+	# (Blitzo, 6017d14: it moved card to card, so a second tap on the same spot missed it)
+	ok.size = Vector2(400, 72)
+	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - _bh() - 14 - 72)
+	modal.add_child(ok)
+	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
+	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nudge.modulate.a = 0.0
+	nudge.add_theme_constant_override("outline_size", 6)
+	nudge.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+	_center(nudge, modal, ok.position.y - 32, UI_W)
+	card_nudge = nudge
 	modal.gui_input.connect(_on_note_sheet_tap)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap on the note's words counts too, once
 	card.gui_input.connect(_on_note_sheet_tap)
@@ -2785,7 +2887,7 @@ func _on_note_sheet_tap(event: InputEvent) -> void:
 	UI.lit(card_ok)
 	card_ok.pivot_offset = card_ok.size / 2.0
 	card_nudge.modulate.a = 1.0
-	var tw := create_tween()
+	var tw := card_ok.create_tween()   # the button owns it: freed with the note, never left running
 	for k in 2:
 		tw.tween_property(card_ok, "scale", Vector2(1.06, 1.12), 0.14)
 		tw.tween_property(card_ok, "scale", Vector2.ONE, 0.18)
