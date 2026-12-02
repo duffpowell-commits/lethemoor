@@ -26,7 +26,8 @@ Draft, stacked on #85 (`829ce0b`). Not merged, not released. Source list: Blitzo
    Not done (out of scope, Duff's call): resuming a night after a reload. No build saves a night in progress.
 
 Not changed: `scripts/sim/`, rooms, geometry, mechanics, assets, `project.godot` (name/package), `user://` path,
-settings keys, signing.
+signing. Settings: one Duff-authorized, one-time, reversible migration (scripts/settings_migrate.gd) flips a stored
+turning chart to north up and adds a [meta] marker; nothing else in the file changes.
 
 ## Upgrade note (Dec 2: one-time settings migration, Duff authorized)
 An old build always wrote `map_north_up=false` once a note was seen, so every upgrading player (and any web tester

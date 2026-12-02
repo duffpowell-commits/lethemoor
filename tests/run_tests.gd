@@ -1488,6 +1488,54 @@ func _cfg_text(c: ConfigFile, skip_meta := true) -> String:
 	return out
 
 
+func test_settings_migration_through_the_game_save_path() -> void:
+	# the real view code: an old file is migrated on load, a TURNS WITH YOU chosen afterwards is saved with
+	# the marker by _save_hints, and the next load keeps it (removing SettingsMigrate.mark in _save_hints fails this)
+	var path := "user://lethemoor.cfg"
+	var backup := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	var old := ConfigFile.new()
+	old.set_value("controls", "map_north_up", false)
+	old.set_value("record", "data", {"nights": 2})
+	old.save(path)
+	var FpView = load("res://scripts/fp_view.gd")
+	var v = FpView.new()
+	v._load_hints()
+	check(v.map_north_up == true, "game path: an old turning chart loads north up")
+	v.map_north_up = false   # the player picks TURNS WITH YOU in the menu
+	v._save_hints()
+	var w = FpView.new()
+	w._load_hints()
+	check(w.map_north_up == false, "game path: TURNS WITH YOU chosen after the migration survives the next launch")
+	check(w.record.get("nights", 0) == 2, "game path: the record is untouched")
+	v.free()
+	w.free()
+	# a fresh install: no file at load, so nothing migrates; the first save must carry the marker or the
+	# next launch would flip the player's TURNS WITH YOU back to north up
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var f1 = FpView.new()
+	f1._load_hints()
+	f1.map_north_up = false
+	f1._save_hints()
+	var f2 = FpView.new()
+	f2._load_hints()
+	check(f2.map_north_up == false, "fresh install: TURNS WITH YOU chosen on the first night survives the next launch")
+	f1.free()
+	f2.free()
+	if backup != "":
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(backup)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_settings_migration_ignores_a_damaged_value() -> void:
+	var c := ConfigFile.new()
+	c.set_value("controls", "map_north_up", "yes")
+	check(SettingsMigrate.migrate(c), "a damaged value still gets the marker (runs once)")
+	check(c.get_value("controls", "map_north_up") == "yes", "a non-bool value is left alone, not an error")
+	check(not SettingsMigrate.migrate(c), "and it doesn't run again")
+
+
 func test_settings_migration_flips_old_turning_chart_once() -> void:
 	var c := _old_cfg(false)
 	var others := _cfg_text(c)

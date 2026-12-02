@@ -84,6 +84,7 @@ const MAP_R := 88.0                  # radius of the round chart
 const MAP_SIZE := Vector2(196, 196)
 const ITEM_SIZE := Vector2(160, 78)      # HOOK / POUR / SPARK plates (were 132 x 64)
 const ITEM_INK := Color("#f3e3bd")       # their lettering (was a dim #c9ad78)
+const TITLE_TAP_GRACE := 0.6           # s the title ignores taps after it appears (load-time taps landed on HINTS)
 const NOTE_BODY := 24                    # field note words: the biggest running text on screen (was 20)
 const VIEW_RANGE := 10.0           # tiles further than this aren't drawn (fog hides them)
 
@@ -2274,7 +2275,7 @@ func _chalk_words() -> String:
 		parts.append("%d %s" % [absi(ahead), "AHEAD" if ahead > 0 else "BEHIND"])
 	if right != 0:
 		parts.append("%d %s" % [absi(right), "RIGHT" if right > 0 else "LEFT"])
-	return "CHALK: " + ", ".join(parts)   # short: the line sits left of the chart
+	return "CHALK MARK: " + ", ".join(parts)   # where the mark is (not which way): it wraps left of the chart
 
 
 ## A grid direction said relative to the way you face.
@@ -2834,6 +2835,16 @@ func _show_title() -> void:
 	bug.pressed.connect(_open_report)
 	_center(bug, modal, by + 212, 200)
 	title_report = bug
+	# a tap made while the game was still loading (a long black screen on slow phones) used to land on the
+	# title the moment it appeared and flip HINTS off (Blitzo, 7585cb7): the title ignores taps for a moment
+	if not capture_mode:
+		var guarded: Array = modal.find_children("*", "Button", true, false)
+		for b: Button in guarded:
+			b.disabled = true
+		get_tree().create_timer(TITLE_TAP_GRACE).timeout.connect(func():
+			for b: Button in guarded:
+				if is_instance_valid(b):
+					b.disabled = false)
 	# a night can't be resumed after the app closes (only the record is saved): say so up front
 	var foot := _label("Ring the bell before your oil runs out. Each night starts fresh.", 17, Color(UI.TEXT, 0.86), UI.italic())
 	foot.add_theme_constant_override("outline_size", 8)   # on bright wet cobbles

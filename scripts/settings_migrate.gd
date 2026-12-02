@@ -27,7 +27,7 @@ static func migrate(cfg: ConfigFile) -> bool:
 	if cfg.has_section_key("controls", "map_north_up"):
 		var old = cfg.get_value("controls", "map_north_up")
 		cfg.set_value(SECTION, BEFORE_KEY, old)
-		if old == false:
+		if typeof(old) == TYPE_BOOL and not old:   # a damaged non-bool value is left alone (and not an error)
 			cfg.set_value("controls", "map_north_up", true)
 	cfg.set_value(SECTION, KEY, VERSION)
 	return true
