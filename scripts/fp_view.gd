@@ -2793,7 +2793,8 @@ func _show_title() -> void:
 	bug.pressed.connect(_open_report)
 	_center(bug, modal, by + 212, 200)
 	title_report = bug
-	var foot := _label("Ring the bell before your oil runs out.", 17, Color(UI.TEXT, 0.86), UI.italic())
+	# a night can't be resumed after the app closes (only the record is saved): say so up front
+	var foot := _label("Ring the bell before your oil runs out. Each night starts fresh.", 17, Color(UI.TEXT, 0.86), UI.italic())
 	foot.add_theme_constant_override("outline_size", 8)   # on bright wet cobbles
 	foot.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
