@@ -25,8 +25,8 @@ const Harbor = preload("res://scripts/harbor_geometry.gd")
 
 const UI_W := 540
 const TOP_H := 72
-const PAD_H := 330                 # status + lantern row + move pad (MENU -> MOVE BUTTONS: ON)
-const SLIM_H := 132                # status + lantern row + WAIT: swipes move you (the default)
+const PAD_H := 352                 # status + lantern row + move pad (MENU -> MOVE BUTTONS: ON)
+const SLIM_H := 154                # status + lantern row + WAIT: swipes move you (the default)
 const EYE := 0.82                  # eye height in tiles (a tile is ~ a stride)
 const CAM_BACK := 0.32             # stand at the back of the tile so the next one is in view
 const FOV := 64.0                  # horizontal (portrait keeps width)
@@ -85,6 +85,8 @@ const MAP_SIZE := Vector2(196, 196)
 const ITEM_SIZE := Vector2(160, 78)      # HOOK / POUR / SPARK plates (were 132 x 64)
 const ITEM_INK := Color("#f3e3bd")       # their lettering (was a dim #c9ad78)
 const TITLE_TAP_GRACE := 0.6           # s the title ignores taps after it appears (load-time taps landed on HINTS)
+const ROW_H := 78                       # lantern row + WAIT: as tall as the HOOK / POUR / SPARK plates (thumbs, Blitzo 7585cb7)
+const NOTE_SLOT_H := 132                # GOT IT's slot is measured from this (the old slim panel): it never rises onto a note's words
 const NOTE_BODY := 24                    # field note words: the biggest running text on screen (was 20)
 const VIEW_RANGE := 10.0           # tiles further than this aren't drawn (fog hides them)
 
@@ -1887,8 +1889,18 @@ func _build_hud() -> void:
 	letters_label = _label("", 16, UI.TEXT, UI.head())
 	letters_label.position = Vector2(140, 10)
 	top.add_child(letters_label)
-	menu_button = _button("MENU", Vector2(UI_W - 92, 6), Vector2(80, 30), _open_menu, top)
-	menu_button.add_theme_font_size_override("font_size", 16)
+	# MENU: a thumb-sized catch area over the whole top-right corner (the bar is 72 tall; the DREAD bar under
+	# it shows only), with the visible button a little bigger than before (it was 80 x 30)
+	var menu_catch := Button.new()
+	menu_catch.name = "MenuTouch"
+	menu_catch.flat = true
+	menu_catch.focus_mode = Control.FOCUS_NONE
+	menu_catch.position = Vector2(UI_W - 128, 0)
+	menu_catch.size = Vector2(128, TOP_H)
+	menu_catch.pressed.connect(_open_menu)
+	top.add_child(menu_catch)
+	menu_button = _button("MENU", Vector2(UI_W - 108, 4), Vector2(96, 34), _open_menu, top)
+	menu_button.add_theme_font_size_override("font_size", 17)
 	top.add_child(_label("OIL", 16, UI.AMBER, UI.head()))
 	top.get_child(-1).position = Vector2(14, 41)
 	oil_bar = Control.new()
@@ -1973,20 +1985,20 @@ func _build_hud() -> void:
 	var x := 14
 	var glyphs := {Fog.Lantern.HOODED: "hooded", Fog.Lantern.NORMAL: "normal", Fog.Lantern.BRIGHT: "bright"}
 	for s in [Fog.Lantern.HOODED, Fog.Lantern.NORMAL, Fog.Lantern.BRIGHT]:
-		var b := _button(names[s], Vector2(x, 60), Vector2(162, 56), _set_lantern.bind(s), bottom)
+		var b := _button(names[s], Vector2(x, 60), Vector2(162, ROW_H), _set_lantern.bind(s), bottom)
 		b.add_theme_font_size_override("font_size", 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_glyph(b, glyphs[s], "", Rect2(6, 12, 32, 32))
 		lantern_buttons[s] = b
 		x += 174
 	# move pad: engraved plates, a drawn sign over a small caption (no symbol fonts on web)
-	move_buttons["left"] = _plate("turn_left", "TURN LEFT", Vector2(14, 126), Vector2(162, 92), act.bind("left"), bottom)
-	move_buttons["forward"] = _plate("step", "STEP", Vector2(188, 126), Vector2(162, 92), act.bind("forward"), bottom, true)
-	move_buttons["right"] = _plate("turn_right", "TURN RIGHT", Vector2(362, 126), Vector2(162, 92), act.bind("right"), bottom)
-	move_buttons["wait"] = _plate("wait", "WAIT", Vector2(14, 228), Vector2(162, 88), act.bind("wait"), bottom)
-	move_buttons["back"] = _plate("back", "BACK", Vector2(188, 228), Vector2(162, 88), act.bind("back"), bottom)
-	move_buttons["guide"] = _plate("guide", "FIELD GUIDE", Vector2(362, 228), Vector2(162, 88), _open_guide, bottom)
-	wait_button = _button("WAIT", Vector2(442, 60), Vector2(86, 56), act.bind("wait"), bottom)
+	move_buttons["left"] = _plate("turn_left", "TURN LEFT", Vector2(14, 148), Vector2(162, 92), act.bind("left"), bottom)
+	move_buttons["forward"] = _plate("step", "STEP", Vector2(188, 148), Vector2(162, 92), act.bind("forward"), bottom, true)
+	move_buttons["right"] = _plate("turn_right", "TURN RIGHT", Vector2(362, 148), Vector2(162, 92), act.bind("right"), bottom)
+	move_buttons["wait"] = _plate("wait", "WAIT", Vector2(14, 250), Vector2(162, 88), act.bind("wait"), bottom)
+	move_buttons["back"] = _plate("back", "BACK", Vector2(188, 250), Vector2(162, 88), act.bind("back"), bottom)
+	move_buttons["guide"] = _plate("guide", "FIELD GUIDE", Vector2(362, 250), Vector2(162, 88), _open_guide, bottom)
+	wait_button = _button("WAIT", Vector2(442, 60), Vector2(86, ROW_H), act.bind("wait"), bottom)
 	_plate_style(wait_button)
 	wait_button.add_theme_font_size_override("font_size", 17)
 	wait_button.add_theme_color_override("font_color", Color("#c9ad78"))
@@ -2017,7 +2029,7 @@ func _layout_bottom() -> void:
 	for s in [Fog.Lantern.HOODED, Fog.Lantern.NORMAL, Fog.Lantern.BRIGHT]:
 		var b: Button = lantern_buttons[s]
 		b.position = Vector2(x, 60)
-		b.size = Vector2(162 if pad_on else 136, 56)
+		b.size = Vector2(162 if pad_on else 136, ROW_H)
 		b.add_theme_font_size_override("font_size", 13)
 		x += 174 if pad_on else 142
 	for k in move_buttons:
@@ -2915,7 +2927,7 @@ func _show_card(id: String) -> void:
 	# GOT IT always sits in the same place, just above the bottom panel, whatever the note's length
 	# (Blitzo, 6017d14: it moved card to card, so a second tap on the same spot missed it)
 	ok.size = Vector2(400, 72)
-	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - SLIM_H - 14 - 72)   # SLIM_H even with MOVE BUTTONS on: the pad's taller panel would push it up over the note's words
+	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - NOTE_SLOT_H - 14 - 72)   # SLIM_H even with MOVE BUTTONS on: the pad's taller panel would push it up over the note's words
 	modal.add_child(ok)
 	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
 	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
