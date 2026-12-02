@@ -1342,6 +1342,7 @@ func read_letter() -> void:
 		return
 	if game.read_letter().is_empty():
 		return
+	Sound.hook_turn("read", ["letter"], game, false)   # the paper rustle, as a BRIGHT read plays
 	last_event = "letter"
 	_refresh()
 	_show_page(game.letters_read.size() - 1)
@@ -2669,7 +2670,7 @@ func _refresh_hud() -> void:
 		"blocked_fire": "The oil is burning there. Wait for it to die.",
 		"blocked_horror": "It stands in your way. You will not walk into it.",
 		"oil": "A flask, still corked. The lantern drinks.",
-		"letter": "A letter, nailed to the post. You read it by the high flame.",
+		"letter": "A letter, nailed to the post. You read it by the lantern.",
 		"letter_dim": "A letter, nailed to the wall. Tap READ LETTER: it costs no turn." if game.can_read() else "A letter, nailed to the wall. Too dark to read: light the lantern.",
 		"rang": "The bell.",
 		"stalker_moved": "Silk drags on stone. Something moved while you weren't looking.",

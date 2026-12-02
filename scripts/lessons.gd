@@ -34,7 +34,7 @@ const CARDS := {
 	"flicker": ["THE FLAME GUTTERS",
 		"A flicker means something you can't see stands within 3 tiles. A red mark on the rim of the chart shows which way it is. Walls don't stop it: it may be in the next corridor."],
 	"letter": ["LETTERS",
-		"Pages nailed up in the dark. Stand on one with the lantern on BRIGHT to read it. Each letter read is worth 5 oil on your grade."],
+		"Pages nailed up in the dark. Stand on one and tap READ LETTER (or arrive with the lantern on BRIGHT): reading costs no turn and no oil. Each letter read is worth 5 oil on your grade."],
 	"chalk": ["CHALK ON THE STONES",
 		"Someone came this way before you and chalked the forks. The arrows point toward the bell."],
 	"flask": ["OIL FLASK",
