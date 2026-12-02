@@ -443,7 +443,7 @@ func _build_world() -> void:
 					tile_tex[p] = "exit"
 				elif wet_floor_for(p, game.seed):
 					tile_tex[p] = "floor_wet"
-				tile_base[p] = Color(0.31, 0.25, 0.20) if decking else Color(0.58, 0.58, 0.62)
+				tile_base[p] = Color(0.78, 0.74, 0.70) if decking else Color(0.58, 0.58, 0.62)   # deck: the texture carries the colour now
 				var across: bool = room.is_wall(p + Vector2i.LEFT) and room.is_wall(p + Vector2i.RIGHT)
 				var along: bool = room.is_wall(p + Vector2i.UP) and room.is_wall(p + Vector2i.DOWN)
 				if (across or along) and (x + y * 3) % 7 == 0:
@@ -626,6 +626,8 @@ func _build_world() -> void:
 		var rig: Array = RIGS.get(rig_look, [])
 		if not rig.is_empty() and ResourceLoader.exists("res://assets/models/%s.glb" % rig[0]):
 			var body: Node3D = RigHorror.make(rig[0], rig[1])
+			if not stalker:
+				RigHorror.dread(body)   # stretched, drowned grey, veiled (Dec 2)
 			if rig.size() > 2:
 				body.body.rotation.y = rig[2]
 			if body.look and stalker:   # she turns her head further than a person can, and slower to let go
@@ -882,6 +884,23 @@ func _tile_mat(tex: String, base: Color, k: float) -> StandardMaterial3D:
 	elif tex in ["floor_stone", "floor_wet"]:
 		m.uv1_scale = Vector3(3, 2, 1)   # BoxMesh UVs are a 3x2 atlas: one full slab set per tile
 		m.roughness = 0.43 if tex == "floor_wet" else 0.52
+		# Dec 2 floor pass (tools/gen_floor_maps.py): the painted slabs get relief from their own
+		# painting (sunk joints, uneven faces) and damp joints shine while dry tops stay matte
+		m.normal_enabled = true
+		m.normal_texture = _tex(tex + "_n")
+		m.normal_scale = 0.9
+		if tex == "floor_stone":
+			m.roughness = 0.75
+			m.roughness_texture = _tex("floor_stone_r")
+			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
+	elif tex == "deck":
+		# the quay's planks were a flat brown colour (physical playtest, Dec 2): weathered, wet driftwood
+		m.albedo_texture = _tex("deck_wood")
+		m.uv1_scale = Vector3(3, 2, 1)   # one board's length per board box
+		m.normal_enabled = true
+		m.normal_texture = _tex("deck_wood_n")
+		m.normal_scale = 0.8
+		m.roughness = 0.72
 	else:
 		m.roughness = 0.65
 	m.albedo_color = Color(base.r * k, base.g * k, base.b * k)

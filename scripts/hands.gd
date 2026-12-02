@@ -29,6 +29,12 @@ const GLOVE_WARM := Color("#ffb070")               # lantern-warm light the leat
 const GLOVE_GLOW := 0.07                            # how much: enough to read the fist, not to glow
 const GLOVE_RIM := 0.19                             # rim light on the edges, so the fist has an outline
 const GLOVE_RIM_TINT := 0.85                       # the rim takes the leather colour, not white
+## Dec 2 hands pass (physical playtest: the two hands read as two different characters). Both gloves,
+## both coat sleeves and the hook share one set of tiling maps (tools/gen_hand_maps.py), mapped
+## triplanar in each model's own space so they don't depend on the Meshy UV atlases.
+const LEATHER_TILE := 1.6                          # leather pores/seam per glove-model unit
+const SLEEVE := [0.30, 0.36, 1.7, 1.15]            # coat sleeve: wrist radius, elbow radius, length, centre (+Y = toward the elbow), glove-model units
+const IRON_TILE := 1.4
 
 
 ## The right hand with the lantern hanging from its fist on an iron link. `root` sits at the grip
@@ -83,9 +89,15 @@ static func hook_rig(root: Node3D) -> Array:
 	pc.radial_segments = 8
 	pole.mesh = pc
 	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color("#3b322b")   # dark, wet wood under the iron
-	pmat.roughness = 0.9
+	pmat.albedo_texture = load("res://assets/art/fp_pole_wood.png")   # the same grey, wet harbour wood as the quay
+	pmat.albedo_color = Color(0.75, 0.68, 0.6)
+	pmat.normal_enabled = true
+	pmat.normal_texture = load("res://assets/art/fp_pole_wood_n.png")
+	pmat.uv1_scale = Vector3(1, 2, 1)
+	pmat.roughness = 0.85
 	pole.material_override = pmat
+	for m in hook.find_children("*", "MeshInstance3D", true, false):
+		_iron(m as MeshInstance3D)
 	pole.basis = align(Vector3.UP, Vector3.BACK, HOOK_UP, HOOK_FACE)
 	pole.position = -HOOK_UP.normalized() * 0.38
 	root.add_child(pole)
@@ -99,7 +111,45 @@ static func glove(mirror: bool) -> Node3D:
 	for m in g.find_children("*", "MeshInstance3D", true, false):
 		_keep_largest_part(m as MeshInstance3D, mirror)
 		_lift(m as MeshInstance3D)
+	# the coat sleeve over the forearm: the same coat on both arms
+	var sleeve := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.bottom_radius = SLEEVE[0]
+	cm.top_radius = SLEEVE[1]
+	cm.height = SLEEVE[2]
+	cm.radial_segments = 10
+	cm.rings = 1
+	sleeve.mesh = cm
+	sleeve.position = Vector3(0, SLEEVE[3], 0)
+	var wm := StandardMaterial3D.new()
+	wm.albedo_texture = load("res://assets/art/fp_wool.png")
+	wm.normal_enabled = true
+	wm.normal_texture = load("res://assets/art/fp_wool_n.png")
+	wm.uv1_scale = Vector3(3, 2, 1)
+	wm.roughness = 0.97
+	wm.metallic_specular = 0.15
+	wm.emission_enabled = true
+	wm.emission_texture = wm.albedo_texture
+	wm.emission = GLOVE_WARM
+	wm.emission_energy_multiplier = GLOVE_GLOW
+	sleeve.material_override = wm
+	sleeve.name = "Sleeve"
+	g.add_child(sleeve)
 	return g
+
+
+## The hook's iron: pitted, rust in the pits, a dull sheen (it read as a bright tan stick).
+static func _iron(mi: MeshInstance3D) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/art/fp_iron.png")
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/art/fp_iron_n.png")
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * IRON_TILE
+	m.normal_scale = 0.55
+	m.metallic = 0.55
+	m.roughness = 0.72
+	mi.material_override = m
 
 
 ## The glove's leather is near black and the lantern hangs below and in front of the fist, so from
@@ -110,8 +160,19 @@ static func _lift(mi: MeshInstance3D) -> void:
 	if src == null:
 		return
 	var m := src.duplicate() as StandardMaterial3D
+	# worn leather shared with the other hand: matte, creased, stitched (the old glove shone like vinyl)
+	m.albedo_texture = load("res://assets/art/fp_leather.png")
+	m.albedo_color = Color.WHITE
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * LEATHER_TILE
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/art/fp_leather_n.png")
+	m.normal_scale = 0.8
+	m.metallic = 0.0
+	m.metallic_specular = 0.22
+	m.roughness = 0.82
 	m.emission_enabled = true
-	m.emission_texture = src.albedo_texture
+	m.emission_texture = m.albedo_texture
 	m.emission = GLOVE_WARM
 	m.emission_energy_multiplier = GLOVE_GLOW
 	m.rim_enabled = true
