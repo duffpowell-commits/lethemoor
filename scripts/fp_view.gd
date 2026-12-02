@@ -77,7 +77,7 @@ const KILL_ROLL := 0.22
 const KILL_DROP := 0.3               # tiles your eyes fall
 const KILL_WHIP := 0.15              # s to wrench you round to it when it comes from the side or behind
 const THRALL_LUNGE := "thrall_lunge_nightmare"   # reaching for you, sack-mouth open: the lunge and the kill shot
-const STOP_EVENTS := ["scent", "crouch", "lunge", "torn_free", "rose", "roused", "heard", "hook_hit", "hook_broke", "hook_found", "burned", "ignite", "burned_self", "rang", "horror", "panic", "out_of_oil", "taken", "grabbed", "escaped", "letter", "oil", "letter_dim", "stalker_moved"]
+const STOP_EVENTS := ["felled", "cache", "scent", "crouch", "lunge", "torn_free", "rose", "roused", "heard", "hook_hit", "hook_broke", "hook_found", "burned", "ignite", "burned_self", "rang", "horror", "panic", "out_of_oil", "taken", "grabbed", "escaped", "letter", "oil", "letter_dim", "stalker_moved"]
 const ROOM := "res://rooms/one_night.txt"   # the slice: reach the bell, ring it, get graded
 const MAP_CELL := 15.0               # the corner map follows you: ~12 tiles across the disc (closer: reads at arm's length)
 const MAP_R := 88.0                  # radius of the round chart
@@ -983,7 +983,8 @@ func _refresh_fog() -> void:
 		var base: Color = tile_base[p]
 		tile_mats[p].albedo_color = Color(base.r * k, base.g * k, base.b * k)
 	for i in thrall_nodes.size():
-		thrall_nodes[i].visible = fog.get_state(game.thralls[i].pos) == Fog.LIT and not game.thralls[i].get("gone", false)
+		# a thrall felled by the hook stays where it fell (gone from the rules, not from the stones)
+		thrall_nodes[i].visible = fog.get_state(game.thralls[i].pos) == Fog.LIT and (not game.thralls[i].get("gone", false) or game.thralls[i].get("felled", false))
 		_pose(i)
 		if thrall_rigs.has(i):   # perf: a body you can't see doesn't animate. A corpse keeps its pose and a
 			# rise plays out even in the dark, so it never resumes half-risen somewhere else.
@@ -1065,6 +1066,8 @@ func _drive_rig(i: int, rig: Node3D, th: Dictionary, delta := 0.0) -> void:
 	holder.set_meta("last_pos", holder.position)
 	if rig.state == "rise" and rig.player.is_playing():
 		return
+	if th.get("felled", false):
+		return   # down for good: _pose keeps it on the stones
 	# knocked down (hooked, or reeling after you tore free): it slumps to the stones while the rule
 	# says it's down, and gets up when it isn't (blind first-timer, Nov 26: it just stood there idle)
 	if game.down(i):
@@ -1099,13 +1102,17 @@ func _drive_rig(i: int, rig: Node3D, th: Dictionary, delta := 0.0) -> void:
 ## A corpse lies flat on the stones, feet toward the wall; once it gets up it stands like the rest.
 func _pose(i: int) -> void:
 	var sp: Sprite3D = thrall_sprites[i]
-	var lying: bool = game.thralls[i].get("lying", false)
+	var felled: bool = game.thralls[i].get("felled", false)
+	var lying: bool = game.thralls[i].get("lying", false) or felled
 	var model: Node3D = thrall_models.get(i)
 	var rig: Node3D = thrall_rigs.get(i)
 	if rig:   # the body itself lies there, and gets up
 		rig.visible = true
 		sp.visible = false
-		if lying:
+		if felled:
+			if rig.state != "dead":
+				rig.set_state("dead")   # the second blow: it falls, and this time it stays down
+		elif lying:
 			if rig.state != "dead":
 				rig.set_state("dead")
 				rig.hold_end()   # it was dead before you came
@@ -1309,6 +1316,18 @@ func _flicker_fires() -> void:
 # ---------------------------------------------------------------- actions
 
 ## One action = one turn. The camera glides to the new pose while the thralls glide too.
+## READ LETTER (shown only on an unread letter's tile, flame lit): reads it on the spot. It costs no
+## turn and no oil, so nothing advances while the page is up.
+func read_letter() -> void:
+	if busy or game.over() or modal != null or guide_sheet != null or menu_sheet != null or report_sheet != null:
+		return
+	if game.read_letter().is_empty():
+		return
+	last_event = "letter"
+	_refresh()
+	_show_page(game.letters_read.size() - 1)
+
+
 func act(kind: String) -> void:
 	if busy and kind in MOVE_KINDS and not game.over():
 		queued = kind         # mid-glide: runs the moment this step lands
@@ -2008,6 +2027,7 @@ func _build_hud() -> void:
 	item_buttons["hook"] = _button("HOOK", Vector2.ZERO, ITEM_SIZE, act.bind("hook"), hud)
 	item_buttons["pour"] = _button("POUR OIL\n3 oil", Vector2.ZERO, ITEM_SIZE, act.bind("pour"), hud)
 	item_buttons["spark"] = _button("SPARK\n1 oil", Vector2.ZERO, ITEM_SIZE, act.bind("spark"), hud)
+	item_buttons["read"] = _button("READ\nLETTER", Vector2.ZERO, ITEM_SIZE, read_letter, hud)
 	for k in item_buttons:
 		item_buttons[k].add_theme_font_size_override("font_size", 18)
 		_item_style(item_buttons[k])
@@ -2631,11 +2651,13 @@ func _refresh_hud() -> void:
 		"blocked_horror": "It stands in your way. You will not walk into it.",
 		"oil": "A flask, still corked. The lantern drinks.",
 		"letter": "A letter, nailed to the post. You read it by the high flame.",
-		"letter_dim": "Words on a page. Too dim to read. Burn brighter.",
+		"letter_dim": "A letter, nailed to the wall. Tap READ LETTER: it costs no turn.",
 		"rang": "The bell.",
 		"stalker_moved": "Silk drags on stone. Something moved while you weren't looking.",
 		"hook_found": "A boathook, left on the stones. Long enough to keep them off you.",
-		"hook_hit": "The hook bites and shoves it back. It's down, for now.",
+		"hook_hit": "The hook bites and shoves it back. It's down, for now. Hit it again when it rises.",
+		"felled": "The hook comes down again. It folds, and this time it stays down.",
+		"cache": "Oil, tucked away where no one walks. The lantern drinks deep.",
 		"hook_miss": "The hook sweeps empty dark.",
 		"hook_broke": "The hook bends double. It's no use now.",
 		"cant_hook": "You have nothing to swing.",
@@ -2713,8 +2735,9 @@ func _refresh_hud() -> void:
 				return not th.get("gone", false) and not th.get("lying", false) and fog.get_state(th.pos) == Fog.LIT)):
 			tools_shown = true
 		item_buttons.pour.visible = tools_shown
+		item_buttons.read.visible = game.can_read()
 		var y: float = _ui_h() - _bh() - 12 - ITEM_SIZE.y
-		for k in ["spark", "pour", "hook"]:
+		for k in ["read", "spark", "pour", "hook"]:
 			if item_buttons[k].visible:
 				item_buttons[k].position = Vector2(12, y)
 				y -= ITEM_SIZE.y + 10
@@ -4381,6 +4404,34 @@ func _capture() -> void:
 		await _shot("fp_letter_%d" % (k + 1))
 		await _press(card_ok)
 	print("PAGES ", "PASS" if modal == null else "FAIL")
+	# READ LETTER (Dec 2): the next page under NORMAL flame is read by the button, a real tap, no turn spent
+	await _press(lantern_buttons[Fog.Lantern.NORMAL])
+	var unread: Array = room.letters.filter(func(q): return not game.letters_read.has(q))
+	if not unread.is_empty() and not game.over():
+		var nxt: Vector2i = unread.reduce(func(a, b): return a if (a - game.hunter).length() < (b - game.hunter).length() else b)
+		# stand beside it facing it (a scripted walk across the ward can die on the way), then a real step on
+		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			if not room.is_wall(nxt + d) and game.thrall_at(nxt + d) < 0:
+				game.hunter = nxt + d
+				game.facing = -d
+				break
+		game.fog.update(game.lights())
+		_place_cam(_cam_pos(game.hunter, game.facing), _yaw(game.facing))
+		_refresh()
+		await _go("forward")
+		var on_it: bool = game.hunter == nxt and not game.letters_read.has(nxt)
+		var shown: bool = item_buttons.read.visible
+		await _shot("fp_read_button")
+		var t0: int = game.turn
+		var o0: int = game.oil
+		await _press(item_buttons.read)
+		var read_ok: bool = on_it and shown and game.letters_read.has(nxt) and game.turn == t0 and game.oil == o0 \
+				and modal != null and not item_buttons.read.visible
+		print("READ ", "PASS" if read_ok else "FAIL", " on=", on_it, " shown=", shown, " turn ", t0, "->", game.turn, " oil ", o0, "->", game.oil)
+		if card_ok != null:
+			await _press(card_ok)
+	else:
+		print("READ ", "FAIL", " no unread letter reachable")
 	await _press(lantern_buttons[Fog.Lantern.HOODED])
 	await _shot("fp_hooded")
 	for i in 6:

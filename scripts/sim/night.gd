@@ -11,6 +11,13 @@ const Room = preload("res://scripts/sim/room.gd")
 const Ward = preload("res://scripts/sim/ward.gd")
 
 const START_OIL := 60        # One Night: the direct route is ~47 moves with turns; flasks are the margin
+## Oil economy (physical playtest of build 247, Dec 2): turning your head costs a turn but no oil,
+## the lantern holds at most OIL_CAP, and every night hides CACHES oil caches in dead ends off the
+## road to the bell, so looking around and exploring pays instead of only costing.
+const TURN_BURNS := false       # true = the old rule: a turn in place burns oil like a step
+const OIL_CAP := 100            # the lantern's reservoir: oil past this is lost
+const CACHES := 2               # oil caches dealt into dead ends off the road (dealt nights only)
+const CACHE_OIL := 12           # oil in a cache (a flask is FLASK_OIL)
 const DREAD_MAX := 100
 const DREAD_DARK := 4          # per turn hooded or out of oil
 const DREAD_LIT := -2          # per turn with the lantern lit
@@ -54,9 +61,13 @@ const LETTER_POINTS := 5       # grade: each letter read is worth this much oil
 ## The boathook (`K` on the map): swing it at the first thing 1-2 tiles straight ahead.
 ## A hit shoves it back a tile and stuns it for HOOK_STUN turns (it can't move or grab you).
 ## Every hit bends it: after HOOK_WEAR hits it's useless. A swing at nothing costs the turn only.
+## A thrall you've hooked before (it got up) is felled for good by the second hit (HOOK_FELL):
+## its body stays down and no longer counts. The bride is only ever knocked back.
+## (Physical playtest, Dec 2: hooked thralls kept getting up and cornering the player.)
 const HOOK_REACH := 2
-const HOOK_WEAR := 3
-const HOOK_STUN := 2
+const HOOK_WEAR := 6
+const HOOK_STUN := 4            # ticks once on the hit turn: harmless through your next 3 actions (Duff: "at least three")
+const HOOK_FELL := 2            # the hit that puts a thrall down for good
 ## Oil slick + spark. POUR spends SLICK_OIL and soaks the tile in front of you. SPARK spends
 ## SPARK_OIL and lights every soaked tile you can see in your light within SPARK_RANGE (fire
 ## runs along touching soaked tiles). Fire burns FIRE_TURNS turns, lights the tiles around it
@@ -78,7 +89,9 @@ const CORPSE_WAKE := 2          # a corpse gets up when you're this close and it
 const RISE_TURNS := 1           # getting up costs it this many of its turns
 const NOISE := {"hook_hit": 4, "hook_miss": 3, "pour": 2, "spark": 3, "fire": 3}
 const RANKS := ["S", "A", "B", "C", "D"]
-const GRADES := [[35, "S"], [29, "A"], [23, "B"], [18, "C"], [0, "D"]]   # +15 on Nov 19 when start oil went 45 -> 60
+## Dec 2: +11/+11/+9/+8 when turning stopped burning oil and caches came in. Thresholds re-fitted so
+## the yardstick bot's share of each grade on normal nights matches build 247 (tools/balance_fb).
+const GRADES := [[46, "S"], [40, "A"], [32, "B"], [26, "C"], [0, "D"]]   # was S 35 / A 29 / B 23 / C 18
 ## How far a thrall notices your lantern (tiles, needs line of sight).
 const NOTICE := {Fog.Lantern.HOODED: 1, Fog.Lantern.NORMAL: 5, Fog.Lantern.BRIGHT: 8}
 
@@ -109,7 +122,8 @@ var killer := ""                # what took you: "thrall" or "stalker" ("" = not
 var bell_heard := false        # it has tolled once: the map knows where it hangs
 var rang := false               # rang the bell (One Night's goal): escaped with a grade
 var letters_read: Array = []    # letter tiles read (needs BRIGHT on the tile)
-var flasks_left: Array = []     # oil flasks still on the floor
+var flasks_left: Array = []     # oil flasks still on the floor (caches too)
+var caches: Dictionary = {}     # cache tile -> oil in it (also in flasks_left, so the view draws it)
 var hooks_left: Array = []      # boathooks still on the floor
 var hook_wear := 0              # hits left in the boathook in your hand (0 = no hook)
 var slicks := {}                # tile -> fire turns left (0 = soaked, not lit yet)
@@ -152,7 +166,41 @@ static func start_dealt(room_text: String, seed: int, deeper := false, gentle :=
 	elif n.half:
 		n.oil += HALF_OIL
 		n._chalk_road()
+	n.oil = mini(n.oil, OIL_CAP)
+	if seed > 0:
+		n._deal_caches()
 	return n
+
+
+## Oil caches: CACHES of them, each CACHE_OIL, in dead ends that are off the shortest road to the
+## bell (you find them by looking around, not by walking the road). Nearest dead ends first, so
+## a cache is a detour, not a trek. Seeded: the same night always hides them in the same places.
+func _deal_caches() -> void:
+	if CACHES <= 0 or room.bells.is_empty():
+		return
+	var walk: Dictionary = room.reachable(hunter, 9999)
+	var road: Array[Vector2i] = room.path_in(walk, hunter, room.bells[0])
+	var ends: Array[Vector2i] = []
+	for q: Vector2i in walk:
+		if road.has(q) or q == hunter or thrall_at(q) >= 0 or room.bells.has(q) or room.exits.has(q) \
+				or flasks_left.has(q) or room.letters.has(q) or hooks_left.has(q) or room.corpses.has(q):
+			continue
+		var open := 0
+		for d: Vector2i in DIRS:
+			if not room.is_wall(q + d):
+				open += 1
+		if open == 1:
+			ends.append(q)
+	ends.sort_custom(func(a, b): return walk[a] < walk[b] or (walk[a] == walk[b] and (a.x < b.x or (a.x == b.x and a.y < b.y))))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed * 41 + 3
+	var pool: Array[Vector2i] = ends.slice(0, CACHES * 3)
+	for _k in CACHES:
+		if pool.is_empty():
+			return
+		var q: Vector2i = pool.pop_at(rng.randi_range(0, pool.size() - 1))
+		caches[q] = CACHE_OIL
+		flasks_left.append(q)
 
 
 ## First nights: the boathook lies 3-6 steps from where you start (blind first-timer, Nov 26: 36 in
@@ -400,7 +448,7 @@ func turn_by(side: int) -> Array:
 		return []
 	_quiet()
 	facing = Vector2i(-facing.y, facing.x) if side > 0 else Vector2i(facing.y, -facing.x)
-	return _end_turn([])
+	return _end_turn([], TURN_BURNS)
 
 
 ## Stand still for a turn (hide hooded, let a thrall pass).
@@ -438,6 +486,21 @@ func hook() -> Array:
 	var th: Dictionary = thralls[hit]
 	th.stun = HOOK_STUN
 	th["crouched"] = false
+	th["hooked"] = th.get("hooked", 0) + 1
+	if th.get("kind", "thrall") == "thrall" and th.hooked >= HOOK_FELL:
+		# the second hit: it goes down and stays down. Its body lies where it fell (the view keeps
+		# it, slumped) but it no longer blocks, hunts or counts.
+		th.gone = true
+		th.felled = true
+		th.seen = false
+		th.target = null
+		hook_wear -= 1
+		events.append("hook_hit")
+		events.append("felled")
+		make_noise(hunter, "hook_hit")
+		if hook_wear == 0:
+			events.append("hook_broke")
+		return _end_turn(events)
 	var back: Vector2i = th.pos + facing
 	if not room.is_wall(back) and thrall_at(back) < 0:
 		th.pos = back          # shoved back a tile (into fire, if that's what's behind it)
@@ -447,6 +510,21 @@ func hook() -> Array:
 	if hook_wear == 0:
 		events.append("hook_broke")
 	return _end_turn(events)
+
+
+## Standing on an unread letter's tile with any flame lit: you can read it. Free: no turn, no oil,
+## nothing moves (physical playtest, Dec 2: the page was seen, never read; stepping on it under
+## NORMAL only said "too dim", and BRIGHT auto-reading was never discovered). BRIGHT still reads it
+## the moment you arrive.
+func can_read() -> bool:
+	return not over() and room.letters.has(hunter) and not letters_read.has(hunter) and effective() != Fog.Lantern.HOODED
+
+
+func read_letter() -> Array:
+	if not can_read():
+		return []
+	letters_read.append(hunter)
+	return ["letter"]
 
 
 ## Pour oil on the tile in front of you. Costs a turn and SLICK_OIL. [] if you can't.
@@ -547,14 +625,15 @@ func set_lantern(s: int) -> void:
 	fog.update(lights())
 
 
-func _end_turn(events: Array) -> Array:
+func _end_turn(events: Array, burns := true) -> Array:
 	turn += 1
 	var lit := effective() != Fog.Lantern.HOODED
 	for p: Vector2i in prints.keys():
 		prints[p] -= 1
 		if prints[p] <= 0:
 			prints.erase(p)
-	oil = Fog.burn(oil, effective())
+	if burns:
+		oil = Fog.burn(oil, effective())
 	if room.exits.has(hunter):
 		escaped = true
 		events.append("escaped")
@@ -570,8 +649,12 @@ func _end_turn(events: Array) -> Array:
 		events.append("hook_found")
 	if flasks_left.has(hunter):
 		flasks_left.erase(hunter)
-		oil += flask_oil()
+		var got: int = caches.get(hunter, flask_oil())
+		oil = mini(OIL_CAP, oil + got)
 		events.append("oil")
+		if caches.has(hunter):
+			caches.erase(hunter)
+			events.append("cache")
 	if room.letters.has(hunter) and not letters_read.has(hunter):
 		if effective() == Fog.Lantern.BRIGHT:
 			letters_read.append(hunter)

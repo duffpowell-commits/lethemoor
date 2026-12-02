@@ -10,11 +10,11 @@ const ORDER := ["goal", "stalker", "rose", "torn", "down", "lunge", "behind", "h
 
 const CARDS := {
 	"goal": ["RING THE BELL",
-		"A bell hangs somewhere in this ward. Ring it to end the night. It tolls by itself: follow the sound.\n\nSwipe up to walk, hold to keep going. Down backs away, sideways turns. Turning counts: a lit lantern burns oil every move. The dark moves when you do."],
+		"A bell hangs somewhere in this ward. Ring it to end the night. It tolls by itself: follow the sound.\n\nSwipe up to walk, hold to keep going. Down backs away, sideways turns. Turning costs no oil, but it costs a turn: the dark moves when you do."],
 	"behind": ["BEHIND YOU",
 		"A breath at your neck: something is that close and you are not looking at it.\n\nSwipe down with two fingers to spin round (two turns). Or keep walking.\n\n(Rather have buttons? MENU, MOVE BUTTONS.)"],
 	"oil": ["OIL IS YOUR CLOCK",
-		"The amber bar is your oil. NORMAL burns 1 a turn, BRIGHT burns 2, HOODED burns none. Changing the lantern is free.\n\nThe oil you still have when the bell rings is your score."],
+		"The amber bar is your oil. Each step burns NORMAL 1, BRIGHT 2, HOODED none; turning your head burns none. Changing the lantern is free. Caches of oil hide in dead ends.\n\nThe oil you still have when the bell rings is your score."],
 	"hood": ["HOODED",
 		"Shuttered, you burn no oil and nothing sees you past arm's reach. But you see nothing either, and every turn in the dark feeds your dread."],
 	"dread": ["DREAD",
@@ -44,14 +44,14 @@ const CARDS := {
 	"noise": ["NOISE",
 		"They hear as well as they see. Walking, turning and waiting are quiet. A hook blow carries 4 tiles, a swing at nothing 3, a spark 3, pouring 2, and fire crackles 3 tiles every turn it burns.\n\nWhat hears it comes to look, round corners too. Fire draws them in, and they walk into it."],
 	"hook": ["THE BOATHOOK",
-		"Tap HOOK to swing at the first thing up to 2 tiles ahead. When it glows and reads HOOK IT!, something is in reach. It's knocked back a tile and is down for 2 turns: you can shove past it then.\n\nEvery hit bends the hook. After 3 it's useless. A swing at nothing costs the turn."],
+		"Tap HOOK to swing at the first thing up to 2 tiles ahead. When it glows and reads HOOK IT!, something is in reach. It's knocked back a tile and stays down for 3 of your moves: shove past it then. Hit it a second time and it stays down for good.\n\nEvery hit bends the hook. After 6 it's useless. A swing at nothing costs the turn."],
 	"slick": ["OIL SLICK",
 		"POUR soaks the tile in front of you (3 oil). Pour again to make it longer. Back off, keep looking at it, and tap SPARK (1 oil).\n\nThe fire burns 3 turns. Whatever stands in it burns, and you can't walk through it. Don't stand in your own oil."],
 	"panic": ["PANIC",
 		"Your dread filled. Your hands shook and oil spilled. Get back into the light to steady them."],
 }
 
-const GRADE_LINE := "Grade = oil left + 5 per letter read.\nS 35+  ·  A 29+  ·  B 23+  ·  C 18+  ·  D"
+const GRADE_LINE := "Grade = oil left + 5 per letter read.\nS 46+  ·  A 40+  ·  B 32+  ·  C 26+  ·  D"
 
 
 ## The danger notes, most pressing first: when several are due on one turn only one is shown

@@ -250,7 +250,7 @@ func test_turning_costs_a_turn() -> void:
 	check(n.facing == Vector2i.UP, "you start facing up the map")
 	n.turn_by(1)
 	check(n.facing == Vector2i.RIGHT, "turn right: up -> right")
-	check(n.turn == 1 and n.oil == Night.START_OIL - 1, "a turn is a turn: the lantern burns")
+	check(n.turn == 1 and n.oil == Night.START_OIL, "a turn is a turn, but turning your head burns no oil (Dec 2)")
 	n.turn_by(-1)
 	n.turn_by(-1)
 	check(n.facing == Vector2i.LEFT, "two lefts from right -> left")
@@ -593,7 +593,9 @@ func test_boathook_breaks_after_wear() -> void:
 	n.facing = Vector2i.RIGHT
 	var ev: Array = []
 	for i in Night.HOOK_WEAR:
-		n.thralls[0].pos = Vector2i(2, 1)
+		for th in n.thralls:
+			th.pos = Vector2i(9, 9)   # out of the way (felled ones are gone)
+		n.thralls.append({pos = Vector2i(2, 1), target = null, seen = true, last_seen = null, kind = "thrall", stun = 0, gone = false})
 		ev = n.hook()
 	check("hook_broke" in ev and n.hook_wear == 0, "it bends useless after HOOK_WEAR hits")
 	check(n.hook().is_empty(), "a broken hook can't swing")
@@ -1569,3 +1571,144 @@ func test_settings_migration_undo_restores_exactly() -> void:
 	SettingsMigrate.migrate(c)
 	SettingsMigrate.undo(c)
 	check(_cfg_text(c, false) + var_to_str(c.get_value("controls", "map_north_up")) == before, "undo gives back the original file")
+
+
+# ---- Dec 2 physical-playtest pass (build 247): oil economy and fighting back ----
+
+func test_turning_burns_no_oil_but_steps_do() -> void:
+	var n = Night.start("#####\n#...#\n#.H.#\n#...#\n#####")
+	var oil0: int = n.oil
+	for i in 4:
+		n.turn_by(1)
+	check(n.oil == oil0 and n.turn == 4, "four turns in place: four turns pass, no oil burned")
+	n.set_lantern(Fog.Lantern.BRIGHT)
+	n.turn_by(1)
+	check(n.oil == oil0, "even BRIGHT burns nothing while you only turn")
+	n.step_dir(n.facing)
+	check(n.oil == oil0 - 2, "a step under BRIGHT still burns 2")
+
+
+func test_second_hook_hit_fells_a_thrall() -> void:
+	var n = Night.start("#########\n#H......#\n#########")
+	n.thralls.append({pos = Vector2i(2, 1), target = Vector2i(1, 1), seen = true, last_seen = null, kind = "thrall", stun = 0, gone = false})
+	n.hook_wear = Night.HOOK_WEAR
+	n.facing = Vector2i.RIGHT
+	var ev: Array = n.hook()
+	var th: Dictionary = n.thralls[0]
+	check("hook_hit" in ev and not "felled" in ev and not th.gone, "the first hit knocks it down, no more")
+	check(n.down(0), "it's down after the first hit")
+	ev = n.hook()
+	check("felled" in ev and th.gone and th.get("felled", false), "the second hit fells it for good")
+	check(n.hook_wear == Night.HOOK_WEAR - 2, "both hits bend the hook")
+	check(n.thrall_at(th.pos) < 0 and n.can_step(Vector2i(2, 1)), "a felled body doesn't block or count")
+	for i in 8:
+		n.wait()
+	check(not n.dead and th.gone, "it never gets up")
+
+
+func test_hook_never_fells_the_bride() -> void:
+	var n = Night.start("#########\n#H......#\n#########")
+	n.thralls.append({pos = Vector2i(2, 1), target = null, seen = true, last_seen = null, kind = "stalker", stun = 0, gone = false})
+	n.hook_wear = Night.HOOK_WEAR
+	n.facing = Vector2i.RIGHT
+	for i in 3:
+		n.thralls[0].pos = Vector2i(2, 1)
+		n.thralls[0].stun = 0
+		n.hook()
+	check(not n.thralls[0].gone, "the bride is knocked back, never felled")
+
+
+func test_knockdown_gives_three_safe_actions() -> void:
+	# a dead end: hooked at arm's length, it can't touch you for your next three actions
+	var n = Night.start("######\n#H...#\n######")
+	n.thralls.append({pos = Vector2i(2, 1), target = Vector2i(1, 1), seen = true, last_seen = null, kind = "thrall", stun = 0, gone = false})
+	n.hook_wear = Night.HOOK_WEAR
+	n.facing = Vector2i.RIGHT
+	n.torn_free = true    # no escapes left: a grab would kill
+	n.hook()
+	var th: Dictionary = n.thralls[0]
+	th.pos = Vector2i(2, 1)    # say it couldn't be shoved back: it's right beside you
+	check(n.down(0), "down right after the hit")
+	n.wait()
+	check(not n.dead and n.down(0), "action 1: still down")
+	n.wait()
+	check(not n.dead, "action 2: safe")
+	n.wait()
+	check(not n.dead, "action 3: it's getting up, still no grab")
+
+
+func test_downed_thrall_never_traps_you() -> void:
+	# a corridor: the thing you hooked lies between you and the bell; you shove past it
+	var n = Night.start("#######\n#H...B#\n#######")
+	n.thralls.append({pos = Vector2i(2, 1), target = Vector2i(1, 1), seen = true, last_seen = null, kind = "thrall", stun = 0, gone = false})
+	n.hook_wear = Night.HOOK_WEAR
+	n.facing = Vector2i.RIGHT
+	n.hook()
+	n.thralls[0].pos = Vector2i(2, 1)
+	check(n.can_step(Vector2i(2, 1)), "a downed thrall can be walked into")
+	var ev: Array = n.step(Vector2i(2, 1))
+	check("shoved_past" in ev and n.hunter == Vector2i(2, 1), "you shove past it")
+
+
+func test_oil_caches_off_the_road() -> void:
+	var text := FileAccess.get_file_as_string("res://rooms/one_night.txt")
+	var total := 0
+	for s in range(1, 21):
+		var n = Night.start_dealt(text, s)
+		var m = Night.start_dealt(text, s)
+		check(n.caches.keys() == m.caches.keys(), "night %d deals the same caches every time" % s)
+		var road: Array = n.room.path_in(n.room.reachable(n.hunter, 9999), n.hunter, n.room.bells[0])
+		for q in n.caches:
+			total += 1
+			check(not road.has(q), "night %d: a cache is off the road to the bell" % s)
+			check(n.flasks_left.has(q) and n.caches[q] == Night.CACHE_OIL, "a cache is drawn like a flask and holds CACHE_OIL")
+			var open := 0
+			for d in Night.DIRS:
+				if not n.room.is_wall(q + d):
+					open += 1
+			check(open == 1, "night %d: a cache sits in a dead end" % s)
+	check(total >= 30, "most nights hide two caches (got %d in 20 nights)" % total)
+	check(Night.start(text).caches.is_empty(), "the handmade night 0 has none (tests, captures)")
+
+
+func test_cache_pickup_and_cap() -> void:
+	var n = Night.start("#####\n#H..#\n#####")
+	n.caches[Vector2i(2, 1)] = Night.CACHE_OIL
+	n.flasks_left.append(Vector2i(2, 1))
+	n.oil = Night.OIL_CAP - 5
+	var ev: Array = n.step(Vector2i(2, 1))
+	check("oil" in ev and "cache" in ev, "walking onto a cache takes it")
+	check(n.oil == Night.OIL_CAP, "the lantern holds OIL_CAP, the rest is lost")
+	check(not n.caches.has(Vector2i(2, 1)) and not n.flasks_left.has(Vector2i(2, 1)), "a cache is taken once")
+
+
+func test_grades_refit_dec2() -> void:
+	var n = Night.start("#####\n#H..#\n#####")
+	n.met = true
+	for pair in [[46, "S"], [45, "A"], [40, "A"], [39, "B"], [32, "B"], [31, "C"], [26, "C"], [25, "D"]]:
+		n.oil = pair[0]
+		check(n.grade() == pair[1], "%d points grades %s, got %s" % [pair[0], pair[1], n.grade()])
+
+
+func test_read_letter_button_is_free() -> void:
+	var n = Night.start("#######\n#H.N..#\n#######")
+	n.facing = Vector2i.RIGHT
+	n.thralls.append({pos = Vector2i(5, 1), target = Vector2i(1, 1), seen = false, last_seen = null, kind = "thrall", stun = 0, gone = false})
+	check(not n.can_read(), "nothing to read off the letter's tile")
+	n.step_dir(n.facing)
+	var ev: Array = n.step_dir(n.facing)
+	check("letter_dim" in ev and n.letters_read.is_empty(), "NORMAL flame: you stand on it, not read yet")
+	check(n.can_read(), "READ LETTER is offered on its tile")
+	var turn0: int = n.turn
+	var oil0: int = n.oil
+	var th0: Vector2i = n.thralls[0].pos
+	ev = n.read_letter()
+	check("letter" in ev and n.letters_read == [Vector2i(3, 1)], "reading it counts the letter")
+	check(n.turn == turn0 and n.oil == oil0 and n.thralls[0].pos == th0, "reading costs no turn, no oil, and nothing moves")
+	check(not n.can_read() and n.read_letter().is_empty(), "a letter is read once")
+	var m = Night.start("#######\n#H.N..#\n#######")
+	m.facing = Vector2i.RIGHT
+	m.step_dir(m.facing)
+	m.set_lantern(Fog.Lantern.HOODED)
+	m.step_dir(m.facing)
+	check(not m.can_read(), "hooded, you can't read in the dark")
