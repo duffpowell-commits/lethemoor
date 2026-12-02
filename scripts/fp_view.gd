@@ -2244,6 +2244,11 @@ func _draw_map_legend() -> void:
 ## The chalk mark nearest you that your light is on, said in words relative to the way you face
 ## ("" if none). Only what's lit: the same thing the floor shows, made readable (Blitzo, 6017d14).
 func _chalk_words() -> String:
+	# standing on a chalked fork: the arrow is about this tile, so turn it into a direction to take
+	if game.chalk.has(game.hunter):
+		return "CHALK HERE: " + _way_word(game.chalk[game.hunter])
+	# otherwise only where the nearest lit mark is, never which way it points: its arrow is about
+	# its own fork, and read from here it pointed people into stone (Blitzo, 90f7198)
 	var best := Vector2i(-1, -1)
 	var bd := 99
 	for cp: Vector2i in game.chalk:
@@ -2255,15 +2260,29 @@ func _chalk_words() -> String:
 			best = cp
 	if bd > 3:
 		return ""
-	var d: Vector2i = game.chalk[best]
+	var f: Vector2i = game.facing
+	var r := Vector2i(-f.y, f.x)
+	var rel: Vector2i = best - game.hunter
+	var ahead: int = rel.x * f.x + rel.y * f.y
+	var right: int = rel.x * r.x + rel.y * r.y
+	var parts: Array[String] = []
+	if ahead != 0:
+		parts.append("%d %s" % [absi(ahead), "AHEAD" if ahead > 0 else "BEHIND"])
+	if right != 0:
+		parts.append("%d %s" % [absi(right), "RIGHT" if right > 0 else "LEFT"])
+	return "CHALK MARK: " + " · ".join(parts)
+
+
+## A grid direction said relative to the way you face.
+func _way_word(d: Vector2i) -> String:
 	var f: Vector2i = game.facing
 	if d == f:
-		return "CHALK SAYS: AHEAD"
+		return "GO AHEAD"
 	if d == -f:
-		return "CHALK SAYS: TURN BACK"
+		return "TURN BACK"
 	if d == Vector2i(-f.y, f.x):
-		return "CHALK SAYS: TURN RIGHT"
-	return "CHALK SAYS: TURN LEFT"
+		return "TURN RIGHT"
+	return "TURN LEFT"
 
 
 ## The corner map: a round scrap of old chart under a brass ring. North is up by default (MENU -> MAP:
@@ -2630,6 +2649,8 @@ func _refresh_hud() -> void:
 			if cue in turn_events:
 				extra = said[cue]
 				break
+	if extra != "" and last_event == "blocked" and game.chalk.has(game.hunter):
+		extra += " The chalk here says " + _way_word(game.chalk[game.hunter]).to_lower() + "."
 	if extra != "":
 		s = extra
 	elif _hook_ready():
