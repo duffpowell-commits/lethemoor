@@ -1515,6 +1515,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hold_kind = "forward" if d.y < 0 else "back"   # finger stays down: keep walking
 			swipe(d, fingers)
 	if release:
+		if swipe_from != null and not swipe_fired and not _sheet_up() and _map_hit(swipe_from):
+			_toggle_map_big()   # a tap (no swipe) that began on the chart
 		swipe_from = null
 		swipe_fired = false
 		hold_kind = ""
@@ -1912,8 +1914,7 @@ func _build_hud() -> void:
 	minimap = Control.new()
 	minimap.size = MAP_SIZE
 	minimap.position = Vector2(UI_W - 10 - minimap.size.x, TOP_H + 8)
-	minimap.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap grows / shrinks it
-	minimap.gui_input.connect(_on_map_tap)
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE   # swipes start anywhere; a tap on it is caught in _unhandled_input
 	minimap.pivot_offset = Vector2(MAP_SIZE.x, 0)        # it grows down and left from its corner
 	minimap.draw.connect(_draw_map)
 	var paper := TextureRect.new()   # the chart paper sits under the drawing (a node: its round alpha holds)
@@ -2194,11 +2195,16 @@ func _draw_dread() -> void:
 
 
 ## Tap the chart: it grows (MAP_BIG) so a phone held at arm's length can read it; tap again to shrink.
-func _on_map_tap(event: InputEvent) -> void:
-	var press: bool = event is InputEventScreenTouch and event.pressed
-	press = press or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
-	if not press or _sheet_up():
-		return
+## Called from _unhandled_input on the release of a tap (a finger that didn't travel SWIPE_MIN), once:
+## the touch and its emulated mouse release share one swipe_from, so a tap never toggles twice.
+func _map_hit(window_pos: Vector2) -> bool:
+	if minimap == null:
+		return false
+	var local := minimap.get_global_transform_with_canvas().affine_inverse() * window_pos
+	return Rect2(Vector2.ZERO, MAP_SIZE).has_point(local)
+
+
+func _toggle_map_big() -> void:
 	map_big = not map_big
 	var k := MAP_BIG if map_big else 1.0
 	for n: Control in [minimap, map_paper]:
@@ -2208,7 +2214,6 @@ func _on_map_tap(event: InputEvent) -> void:
 		map_legend.position.x = minimap.position.x + MAP_SIZE.x * (1.0 - k)
 	map_legend.size.x = MAP_SIZE.x * k
 	map_legend.queue_redraw()
-	minimap.accept_event()
 
 
 ## The key under the chart: three amber dots = an edge you haven't seen past; a chalk arrow = chalk.
@@ -2863,7 +2868,7 @@ func _show_card(id: String) -> void:
 	# GOT IT always sits in the same place, just above the bottom panel, whatever the note's length
 	# (Blitzo, 6017d14: it moved card to card, so a second tap on the same spot missed it)
 	ok.size = Vector2(400, 72)
-	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - _bh() - 14 - 72)
+	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - SLIM_H - 14 - 72)   # SLIM_H even with MOVE BUTTONS on: the pad's taller panel would push it up over the note's words
 	modal.add_child(ok)
 	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
 	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
