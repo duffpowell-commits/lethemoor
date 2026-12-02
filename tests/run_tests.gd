@@ -424,10 +424,33 @@ func test_held_danger_note_dropped_when_no_longer_true() -> void:
 	b.facing = Vector2i.LEFT
 	check(not Lessons.still_due("behind", b), "held BEHIND YOU is dropped once you face it")
 	check(Lessons.still_due("lunge", b) and Lessons.still_due("torn", b) and Lessons.still_due("panic", b) \
-			and Lessons.still_due("rose", b) and Lessons.still_due("down", b), "event notes (it happened) are kept and shown late")
-	check(Lessons.CARDS.stalker[1].contains("face her") and Lessons.CARDS.stalker[1].contains("Three turns"), "the bride's note ends on the move that works (face her, keep her lit, 3 turns)")
-	check(Night.STALKER_RECOIL == 3, "the bride note's 'three turns' matches STALKER_RECOIL")
-	check(Lessons.CARDS.lunge[1].contains("step back") and Night.LUNGE_COOLDOWN > 0, "the lunge note's 'it must rest' matches LUNGE_COOLDOWN")
+			and Lessons.still_due("rose", b), "event notes (it happened) are kept and shown late")
+	check(not Lessons.still_due("down", b), "held IT'S DOWN is dropped when nothing is down (it's back up)")
+	b.thralls[0].pos = b.hunter + Vector2i.LEFT
+	b.thralls[0]["stun"] = 2
+	check(Lessons.still_due("down", b), "held IT'S DOWN stays while the one you shoved past is still down beside you")
+	check(Lessons.CARDS.stalker[1].contains("face her") and Lessons.CARDS.stalker[1].contains("Three turns") \
+			and Night.STALKER_RECOIL == 3, "the bride's note says what test_held_light_drives_the_bride_off proves")
+
+
+func test_lunge_note_advice_works() -> void:
+	# IT LUNGED says: in front of you, step back; behind you, walk on. Play both and check you're never caught.
+	var g = Night.start("#############\n#.....H.T...#\n#############")
+	g.facing = Vector2i.RIGHT
+	var ev: Array = g.wait()   # it crouches
+	ev = g.wait()             # it lunges, landing beside you
+	check("lunge" in ev, "set-up: it lunged from in front")
+	for i in 4:
+		ev = g.step_dir(-g.facing)   # step back, eyes on it
+		check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not g.dead, "stepping back after a lunge in front: not caught (turn %d)" % i)
+	var h = Night.start("#############\n#...T.H.....#\n#############")
+	h.facing = Vector2i.RIGHT   # it's behind you
+	ev = h.wait()
+	ev = h.wait()
+	check("lunge" in ev, "set-up: it lunged from behind")
+	for i in 4:
+		ev = h.step_dir(h.facing)    # walk on
+		check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not h.dead, "walking on after a lunge from behind: not caught (turn %d)" % i)
 
 
 func test_lessons_teach_in_order() -> void:
