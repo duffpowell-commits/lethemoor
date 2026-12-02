@@ -225,6 +225,8 @@ var map_legend: Control            # "• UNEXPLORED  ↑ CHALK" under the chart
 var map_big := false               # tap the chart: it grows so you can read it, tap again to shrink
 const MAP_BIG := 1.75
 var chalk_cue: Label               # first nights: what the chalk in your light says, in words
+var walked := {}                   # tiles you've stood on tonight (view memory only, never saved): their chalk stays on the chart
+var pending_note := ""             # a danger note held back because one already showed this turn; it comes next turn
 var map_rot := 0.0                  # the chart turns so what's ahead is up (unless NORTH UP)
 var map_north_up := true            # north up by default: a turning chart made dead ends read as ways out
 var end_screen: Control
@@ -1954,8 +1956,8 @@ func _build_hud() -> void:
 	_wing(bottom, UI.INK)
 	_rule(bottom, 0)
 	status_label = _label("", 22, Color(1.0, 0.96, 0.88))   # upright: italic read thin at phone size
-	status_label.position = Vector2(14, 4)
-	status_label.size = Vector2(UI_W - 28, 54)
+	status_label.position = Vector2(14, 2)
+	status_label.size = Vector2(UI_W - 28, 56)   # two lines of 22 px fit above the lantern row (y 60)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.add_theme_constant_override("line_spacing", -3)
@@ -2379,8 +2381,8 @@ func _draw_map() -> void:
 	for cp: Vector2i in game.chalk:
 		if fog.get_state(cp) == Fog.DARK:
 			continue
-		if absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y) > 3:
-			continue   # only the marks near you: an open hall is all forks, and a field of arrows says nothing
+		if absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y) > 1 and not walked.has(cp):
+			continue   # the marks beside you, plus every one you've stood on: a trail back to the last fork (an open hall is all forks)   # only the marks near you: an open hall is all forks, and a field of arrows says nothing
 		var cq := _map_xf(Vector2(cp) + Vector2(0.5, 0.5))
 		var cf := _map_fade(cq)
 		if cf <= 0.0:
@@ -2594,6 +2596,7 @@ func _toll_line() -> String:
 
 
 func _refresh_hud() -> void:
+	walked[game.hunter] = true
 	oil_count.text = str(game.oil)
 	letters_label.text = "·   LETTERS %d / %d" % [game.letters_read.size(), room.letters.size()]
 	oil_bar.queue_redraw()
@@ -2656,6 +2659,8 @@ func _refresh_hud() -> void:
 			extra = "Not enough oil to pour: it takes %d." % Night.SLICK_OIL
 		elif room.is_wall(t):
 			extra = "Stone in front of you. Face open floor to pour."
+		elif game.burning(t):
+			extra = "It's burning there. Wait for the fire to die."
 		elif game.slicks.has(t):
 			extra = "That stone is already soaked. Back off a step to pour more, or SPARK it."
 	if extra != "" and last_event == "blocked" and game.chalk.has(game.hunter):
@@ -3020,11 +3025,25 @@ func _teach(event: String = "") -> void:
 	for k: String in Lessons.ORDER:
 		if not k in CARD_URGENT:
 			calm_hidden[k] = true
+	# one note a turn, danger included: they used to chain (BEHIND YOU, THRALLS, IT LUNGED) mid-lunge
+	# (Blitzo, a65db38). A danger note that has to wait is held and shown next turn, even if its event has passed.
+	var one_a_turn: bool = not capture_mode and last_card_turn == game.turn
+	if pending_note != "" and not seen.has(pending_note) and not one_a_turn:
+		var held := pending_note
+		pending_note = ""
+		_show_card(held)
+		return
 	for ev in [event] + turn_events:
 		var urgent: String = Lessons.due(game, calm_hidden, ev)
 		if urgent != "":
+			if one_a_turn:
+				if pending_note == "":
+					pending_note = urgent
+				return
 			_show_card(urgent)
 			return
+	if one_a_turn:
+		return
 	var id := ""
 	for ev in [event] + turn_events:
 		id = Lessons.due(game, seen, ev)
