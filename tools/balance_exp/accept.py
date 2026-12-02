@@ -5,7 +5,7 @@ import json, math, sys
 
 rows = [json.loads(l) for l in open(sys.argv[1])]
 K = {(r["nights"], r["pilot"], r["variant"]): r for r in rows}
-INTRO_ONLY = {"turnoil", "warn", "both", "oil10", "oil15", "oil12"}   # change nothing outside nights 1-6
+INTRO_ONLY = {"turnoil", "warn", "both", "oil10", "oil15", "oil12", "oil10early"}   # change nothing outside nights 1-6
 
 
 def paired(n, p, v):

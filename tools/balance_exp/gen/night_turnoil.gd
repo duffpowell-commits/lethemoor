@@ -79,6 +79,7 @@ const PRINT_TURNS := 10         # a thrall's wet footprints dry after this many 
 const CORPSE_WAKE := 2          # a corpse gets up when you're this close and it's not in your view cone
 const RISE_TURNS := 1           # getting up costs it this many of its turns
 const EXP_EXTRA_OIL := 0       # EXP A (intro nights only)
+const EXP_OIL_AT := 0.5
 const EXP_BOTTLES := false
 const EXP_CLEAVER := false
 const BOTTLE_RANGE := 4
@@ -953,7 +954,7 @@ func _exp_items() -> void:
 	if road.size() < 6:
 		return
 	if EXP_EXTRA_OIL > 0 and (gentle or half):
-		exp_flasks[_exp_road_at(road, 0.5)] = EXP_EXTRA_OIL
+		exp_flasks[_exp_road_at(road, EXP_OIL_AT)] = EXP_EXTRA_OIL
 	if EXP_BOTTLES:
 		bottles_left = [_exp_road_at(road, 0.25), _exp_road_at(road, 0.6)]
 	if EXP_CLEAVER:

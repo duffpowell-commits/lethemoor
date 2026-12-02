@@ -3,13 +3,15 @@
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1] if len(sys.argv) > 1 else "/tmp/balance_exp.jsonl")]
 key = {(r["nights"], r["pilot"], r["variant"]): r for r in rows}
-V = ["live", "base", "turnoil", "warn", "both"]
+V = list(dict.fromkeys(r["variant"] for r in rows))
 print("| nights | pilot | variant | win % | death % | stalled | deaths<=t20 | median death turn | died dry | death kinds | oil at bell (mean/p25) | grades S/A/B/C/D | horrors/night | lunges/night | grabs torn free | turns in place/night | same as base |")
 print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 for n in ["gentle", "half", "normal", "deeper"]:
     for p in ["newcomer", "expert"]:
         b = key[(n, p, "base")]
         for v in V:
+            if (n, p, v) not in key:
+                continue
             r = key[(n, p, v)]
             c = r["count"]
             g = r["grades"]
