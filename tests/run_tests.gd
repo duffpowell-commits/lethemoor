@@ -6,6 +6,7 @@ extends SceneTree
 const Fog = preload("res://scripts/sim/fog.gd")
 const Room = preload("res://scripts/sim/room.gd")
 const Night = preload("res://scripts/sim/night.gd")
+const SettingsMigrate = preload("res://scripts/settings_migrate.gd")
 
 var failures := 0
 var passed := 0
@@ -1457,3 +1458,66 @@ func test_pour_explained_when_hook_shows_it() -> void:
 	g.hook_wear = Night.HOOK_WEAR
 	check(Lessons.due(g, seen) == "slick", "the hook in hand shows POUR, so its note is due too")
 	check(Lessons.due(g, {"goal": true}) == "hook", "the boathook note still comes first")
+
+
+## Dec 2 settings migration: an old build's stored turning chart becomes north up once;
+## nothing else in the file changes, a choice made on this build sticks, and it can be undone.
+func _old_cfg(north_up) -> ConfigFile:
+	var c := ConfigFile.new()
+	c.set_value("hints", "on", false)
+	c.set_value("hints", "seen", ["goal", "chalk"])
+	c.set_value("controls", "pad", true)
+	if north_up != null:
+		c.set_value("controls", "map_north_up", north_up)
+	c.set_value("record", "data", {"nights": 2, "bells": 1, "best": "B", "unlocks": ["deeper", "keep1"]})
+	c.set_value("record", "deep_on", true)
+	c.set_value("audio", "muted", true)
+	c.set_value("perf", "graphics", 1)
+	return c
+
+
+func _cfg_text(c: ConfigFile, skip_meta := true) -> String:
+	var out := ""
+	for sec in c.get_sections():
+		if skip_meta and sec == "meta":
+			continue
+		for k in c.get_section_keys(sec):
+			if sec == "controls" and k == "map_north_up":
+				continue
+			out += "%s/%s=%s\n" % [sec, k, var_to_str(c.get_value(sec, k))]
+	return out
+
+
+func test_settings_migration_flips_old_turning_chart_once() -> void:
+	var c := _old_cfg(false)
+	var others := _cfg_text(c)
+	check(SettingsMigrate.migrate(c), "migration runs on an old file")
+	check(c.get_value("controls", "map_north_up") == true, "old stored turning chart becomes north up")
+	check(_cfg_text(c) == others, "every other setting and the record are untouched")
+	check(c.get_value("meta", SettingsMigrate.BEFORE_KEY) == false, "old value kept for undo")
+	c.set_value("controls", "map_north_up", false)   # player picks TURNS WITH YOU after the fix
+	check(not SettingsMigrate.migrate(c), "second run does nothing")
+	check(c.get_value("controls", "map_north_up") == false, "a choice made after the migration sticks")
+
+
+func test_settings_migration_respects_new_build_files() -> void:
+	var c := _old_cfg(false)
+	SettingsMigrate.mark(c)   # written by this build: TURNS WITH YOU was a real choice
+	check(not SettingsMigrate.migrate(c), "marked file is not migrated")
+	check(c.get_value("controls", "map_north_up") == false, "chosen turning chart kept")
+	var fresh := _old_cfg(null)   # e.g. audio wrote the file before any chart setting existed
+	var others := _cfg_text(fresh)
+	check(SettingsMigrate.migrate(fresh), "marker added to a file without a chart key")
+	check(not fresh.has_section_key("controls", "map_north_up"), "no chart key invented: the code default (north up) applies")
+	check(_cfg_text(fresh) == others, "nothing else touched")
+	var up := _old_cfg(true)
+	SettingsMigrate.migrate(up)
+	check(up.get_value("controls", "map_north_up") == true, "north up stays north up")
+
+
+func test_settings_migration_undo_restores_exactly() -> void:
+	var c := _old_cfg(false)
+	var before := _cfg_text(c, false) + var_to_str(c.get_value("controls", "map_north_up"))
+	SettingsMigrate.migrate(c)
+	SettingsMigrate.undo(c)
+	check(_cfg_text(c, false) + var_to_str(c.get_value("controls", "map_north_up")) == before, "undo gives back the original file")

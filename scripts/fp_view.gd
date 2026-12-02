@@ -18,6 +18,7 @@ const Letters = preload("res://scripts/letters.gd")
 const BuildInfo = preload("res://scripts/build_info.gd")
 const UI = preload("res://scripts/ui_style.gd")
 const Atmos = preload("res://scripts/atmosphere.gd")
+const SettingsMigrate = preload("res://scripts/settings_migrate.gd")   # one-time settings fix (north-up chart)
 const Perf = preload("res://scripts/perf.gd")
 
 const Harbor = preload("res://scripts/harbor_geometry.gd")
@@ -3290,6 +3291,8 @@ func _load_hints() -> void:
 	var cfg := ConfigFile.new()
 	if capture_mode or cfg.load("user://lethemoor.cfg") != OK:
 		return
+	if SettingsMigrate.migrate(cfg):   # once: old builds stored a turning chart for everyone
+		cfg.save("user://lethemoor.cfg")
 	hints_on = cfg.get_value("hints", "on", true)
 	pad_on = cfg.get_value("controls", "pad", false)
 	map_north_up = cfg.get_value("controls", "map_north_up", true)   # north up unless you chose TURNS WITH YOU
@@ -3319,6 +3322,7 @@ func _save_hints() -> void:
 	cfg.set_value("hints", "seen", seen.keys())
 	cfg.set_value("controls", "pad", pad_on)
 	cfg.set_value("controls", "map_north_up", map_north_up)
+	SettingsMigrate.mark(cfg)   # a TURNS WITH YOU chosen on this build is never flipped back
 	cfg.save("user://lethemoor.cfg")
 
 
@@ -4285,6 +4289,9 @@ func _capture() -> void:
 		print("FWD ", "PASS" if game.hunter == at + f0 and game.turn == 1 and cam_ok and last_event != "blocked" else "FAIL", " hunter=", game.hunter, " cam_ok=", cam_ok)
 		await _go("right")
 		print("TURN ", "PASS" if game.facing == Vector2i(-f0.y, f0.x) and game.turn == 2 else "FAIL", " facing=", game.facing)
+		for _i in 3:
+			await get_tree().process_frame
+		print("NORTHUP ", "PASS" if map_north_up and absf(map_rot) < 0.002 else "FAIL", " north_up=", map_north_up, " rot=", map_rot)   # default chart stays put through a turn
 		var turn_before: int = game.turn
 		await _swipe_real(Vector2(380, 420), Vector2(240, 430))   # a finger dragged left = turn left
 		print("SWIPE ", "PASS" if game.facing == f0 and game.turn == turn_before + 1 else "FAIL", " facing=", game.facing)

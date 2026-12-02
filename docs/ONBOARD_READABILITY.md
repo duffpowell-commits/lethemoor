@@ -28,10 +28,17 @@ Draft, stacked on #85 (`829ce0b`). Not merged, not released. Source list: Blitzo
 Not changed: `scripts/sim/`, rooms, geometry, mechanics, assets, `project.godot` (name/package), `user://` path,
 settings keys, signing.
 
-## Upgrade note
-The settings file keeps its keys. An old build always wrote `map_north_up=false` once a note was seen, so an
-upgrading player keeps the turning chart (MENU -> MAP toggles it). Fresh installs and fresh web profiles get north up.
-Making north up reach upgraders needs a new settings key; that's a decision for the lead/Duff, not taken here.
+## Upgrade note (Dec 2: one-time settings migration, Duff authorized)
+An old build always wrote `map_north_up=false` once a note was seen, so every upgrading player (and any web tester
+whose browser ever ran an old build, e.g. Blitzo's 6d7394e play) kept the turning chart. `scripts/settings_migrate.gd`
+now runs once per settings file on load: it flips a stored `false` to `true`, keeps the old value in
+`[meta] map_north_up_before_v1`, and writes `[meta] settings_migration=1`. Nothing else in the file changes (records,
+unlocks, hints seen, audio, graphics, pad). Files written by this build carry the marker, so TURNS WITH YOU chosen
+after the update sticks. `SettingsMigrate.undo()` restores the file exactly. Tests:
+`test_settings_migration_*` (seen failing with the flip or the marker removed). Real-game check: a planted old cfg
+(2 nights, bell, best B, hints seen, muted) launched on head flips only the chart key and adds `[meta]`; a second
+launch changes nothing. Capture `NORTHUP PASS` checks the chart stays north up through a turn (seen failing with the
+default set to false). The mid-night save is untouched.
 
 ## Evidence
 - `tools/test.sh` 94/94 on every commit. Local full `--capture`: commit 1 and the review-fix commit, `ART PASS` with zero FAIL lines (fresh-eyes caught `HOOK GLOW FAIL` on 7d4f924: the check still expected the old hook ink; fixed). Note: `build.yml`'s `! grep FAIL` line never fails the step under `bash -e`; flagged for a separate rule-locked PR.
