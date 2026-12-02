@@ -18,14 +18,15 @@ const Letters = preload("res://scripts/letters.gd")
 const BuildInfo = preload("res://scripts/build_info.gd")
 const UI = preload("res://scripts/ui_style.gd")
 const Atmos = preload("res://scripts/atmosphere.gd")
+const SettingsMigrate = preload("res://scripts/settings_migrate.gd")   # one-time settings fix (north-up chart)
 const Perf = preload("res://scripts/perf.gd")
 
 const Harbor = preload("res://scripts/harbor_geometry.gd")
 
 const UI_W := 540
 const TOP_H := 72
-const PAD_H := 330                 # status + lantern row + move pad (MENU -> MOVE BUTTONS: ON)
-const SLIM_H := 132                # status + lantern row + WAIT: swipes move you (the default)
+const PAD_H := 352                 # status + lantern row + move pad (MENU -> MOVE BUTTONS: ON)
+const SLIM_H := 154                # status + lantern row + WAIT: swipes move you (the default)
 const EYE := 0.82                  # eye height in tiles (a tile is ~ a stride)
 const CAM_BACK := 0.32             # stand at the back of the tile so the next one is in view
 const FOV := 64.0                  # horizontal (portrait keeps width)
@@ -78,9 +79,15 @@ const KILL_WHIP := 0.15              # s to wrench you round to it when it comes
 const THRALL_LUNGE := "thrall_lunge_nightmare"   # reaching for you, sack-mouth open: the lunge and the kill shot
 const STOP_EVENTS := ["scent", "crouch", "lunge", "torn_free", "rose", "roused", "heard", "hook_hit", "hook_broke", "hook_found", "burned", "ignite", "burned_self", "rang", "horror", "panic", "out_of_oil", "taken", "grabbed", "escaped", "letter", "oil", "letter_dim", "stalker_moved"]
 const ROOM := "res://rooms/one_night.txt"   # the slice: reach the bell, ring it, get graded
-const MAP_CELL := 12.0               # the corner map follows you: ~15 tiles across the disc
+const MAP_CELL := 15.0               # the corner map follows you: ~12 tiles across the disc (closer: reads at arm's length)
 const MAP_R := 88.0                  # radius of the round chart
 const MAP_SIZE := Vector2(196, 196)
+const ITEM_SIZE := Vector2(160, 78)      # HOOK / POUR / SPARK plates (were 132 x 64)
+const ITEM_INK := Color("#f3e3bd")       # their lettering (was a dim #c9ad78)
+const TITLE_TAP_GRACE := 0.6           # s the title ignores taps after it appears (load-time taps landed on HINTS)
+const ROW_H := 78                       # lantern row + WAIT: as tall as the HOOK / POUR / SPARK plates (thumbs, Blitzo 7585cb7)
+const NOTE_SLOT_H := 132                # GOT IT's slot is measured from this (the old slim panel): it never rises onto a note's words
+const NOTE_BODY := 24                    # field note words: the biggest running text on screen (was 20)
 const VIEW_RANGE := 10.0           # tiles further than this aren't drawn (fog hides them)
 
 var game
@@ -191,6 +198,10 @@ var dread_bar: Control
 var modal: Control                # title or a field note: blocks moves while it's up
 var guide_sheet: Control
 var card_ok: Button
+var last_card_turn := -99           # the turn the last field note was put away (notes are spaced out)
+const CARD_GAP := 3                 # turns between two calm field notes; danger notes don't wait
+const CARD_URGENT := Lessons.URGENT   # danger notes: never wait out the calm gap (one list, in lessons.gd)
+var card_nudge: Label               # "Tap GOT IT to go on": shows when a tap lands off the note
 var turn_events: Array = []        # every event of the last turn (field notes check them all)
 var title_begin: Button
 var menu_button: Button
@@ -213,8 +224,15 @@ var bottom_panel: ColorRect
 var pad_on := false                # the old move pad; off = swipes are the controls
 var menu_items := {}               # menu label (before any colon) -> button, for the capture
 var minimap: Control
+var map_paper: TextureRect
+var map_legend: Control            # "• UNEXPLORED  ↑ CHALK" under the chart (drawn: no symbol fonts on web)
+var map_big := false               # tap the chart: it grows so you can read it, tap again to shrink
+const MAP_BIG := 1.75
+var chalk_cue: Label               # first nights: what the chalk in your light says, in words
+var walked := {}                   # tiles you've stood on tonight (view memory only, never saved): their chalk stays on the chart
+var pending_notes: Array = []      # danger notes held back because one already showed this turn; they come on later turns
 var map_rot := 0.0                  # the chart turns so what's ahead is up (unless NORTH UP)
-var map_north_up := false
+var map_north_up := true            # north up by default: a turning chart made dead ends read as ways out
 var end_screen: Control
 var record := {}                    # nights, bells rung, best grades, unlocks (record.gd; saved in user://)
 var deep_on := false                # DEEPER NIGHT picked on the title (only once it's unlocked)
@@ -1503,6 +1521,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hold_kind = "forward" if d.y < 0 else "back"   # finger stays down: keep walking
 			swipe(d, fingers)
 	if release:
+		if swipe_from != null and not swipe_fired and not _sheet_up() and _map_hit(swipe_from):
+			_toggle_map_big()   # a tap (no swipe) that began on the chart
 		swipe_from = null
 		swipe_fired = false
 		hold_kind = ""
@@ -1869,8 +1889,18 @@ func _build_hud() -> void:
 	letters_label = _label("", 16, UI.TEXT, UI.head())
 	letters_label.position = Vector2(140, 10)
 	top.add_child(letters_label)
-	menu_button = _button("MENU", Vector2(UI_W - 92, 6), Vector2(80, 30), _open_menu, top)
-	menu_button.add_theme_font_size_override("font_size", 16)
+	# MENU: a thumb-sized catch area over the whole top-right corner (the bar is 72 tall; the DREAD bar under
+	# it shows only), with the visible button a little bigger than before (it was 80 x 30)
+	var menu_catch := Button.new()
+	menu_catch.name = "MenuTouch"
+	menu_catch.flat = true
+	menu_catch.focus_mode = Control.FOCUS_NONE
+	menu_catch.position = Vector2(UI_W - 128, 0)
+	menu_catch.size = Vector2(128, TOP_H)
+	menu_catch.pressed.connect(_open_menu)
+	top.add_child(menu_catch)
+	menu_button = _button("MENU", Vector2(UI_W - 108, 4), Vector2(96, 34), _open_menu, top)
+	menu_button.add_theme_font_size_override("font_size", 17)
 	top.add_child(_label("OIL", 16, UI.AMBER, UI.head()))
 	top.get_child(-1).position = Vector2(14, 41)
 	oil_bar = Control.new()
@@ -1886,7 +1916,7 @@ func _build_hud() -> void:
 	spill_label.position = Vector2(190, 55)
 	spill_label.modulate.a = 0.0
 	top.add_child(spill_label)
-	dread_label = _label("DREAD", 16, UI.TEXT, UI.head())
+	dread_label = _label("DREAD", 17, UI.TEXT, UI.head())
 	dread_label.position = Vector2(318, 41)
 	top.add_child(dread_label)
 	dread_bar = Control.new()
@@ -1900,7 +1930,8 @@ func _build_hud() -> void:
 	minimap = Control.new()
 	minimap.size = MAP_SIZE
 	minimap.position = Vector2(UI_W - 10 - minimap.size.x, TOP_H + 8)
-	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE   # swipes start anywhere; a tap on it is caught in _unhandled_input
+	minimap.pivot_offset = Vector2(MAP_SIZE.x, 0)        # it grows down and left from its corner
 	minimap.draw.connect(_draw_map)
 	var paper := TextureRect.new()   # the chart paper sits under the drawing (a node: its round alpha holds)
 	paper.texture = _tex("map_parchment")
@@ -1911,8 +1942,24 @@ func _build_hud() -> void:
 	paper.position = minimap.position + minimap.size / 2.0 - Vector2(MAP_R, MAP_R)
 	paper.modulate = Color(0.82, 0.78, 0.74)
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.pivot_offset = minimap.position + Vector2(MAP_SIZE.x, 0) - paper.position
+	map_paper = paper
 	hud.add_child(paper)
 	hud.add_child(minimap)
+	map_legend = Control.new()
+	map_legend.size = Vector2(MAP_SIZE.x, 24)
+	map_legend.position = minimap.position + Vector2(0, MAP_SIZE.y + 2)
+	map_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_legend.draw.connect(_draw_map_legend)
+	hud.add_child(map_legend)
+	chalk_cue = _label("", 20, Color(0.97, 0.97, 0.92), UI.head())
+	chalk_cue.position = Vector2(14, TOP_H + 12)
+	chalk_cue.size = Vector2(UI_W - MAP_SIZE.x - 40, 56)
+	chalk_cue.autowrap_mode = TextServer.AUTOWRAP_WORD   # never runs under the chart
+	chalk_cue.add_theme_constant_override("outline_size", 8)
+	chalk_cue.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+	chalk_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(chalk_cue)
 
 	var bottom := ColorRect.new()
 	bottom.color = UI.INK
@@ -1922,9 +1969,9 @@ func _build_hud() -> void:
 	hud.add_child(bottom)
 	_wing(bottom, UI.INK)
 	_rule(bottom, 0)
-	status_label = _label("", 19, UI.TEXT, UI.italic())
-	status_label.position = Vector2(16, 8)
-	status_label.size = Vector2(UI_W - 32, 46)
+	status_label = _label("", 22, Color(1.0, 0.96, 0.88))   # upright: italic read thin at phone size
+	status_label.position = Vector2(14, 2)
+	status_label.size = Vector2(UI_W - 28, 56)   # two lines of 22 px fit above the lantern row (y 60)
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	status_label.add_theme_constant_override("line_spacing", -3)
@@ -1938,32 +1985,40 @@ func _build_hud() -> void:
 	var x := 14
 	var glyphs := {Fog.Lantern.HOODED: "hooded", Fog.Lantern.NORMAL: "normal", Fog.Lantern.BRIGHT: "bright"}
 	for s in [Fog.Lantern.HOODED, Fog.Lantern.NORMAL, Fog.Lantern.BRIGHT]:
-		var b := _button(names[s], Vector2(x, 60), Vector2(162, 56), _set_lantern.bind(s), bottom)
+		var b := _button(names[s], Vector2(x, 60), Vector2(162, ROW_H), _set_lantern.bind(s), bottom)
 		b.add_theme_font_size_override("font_size", 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_glyph(b, glyphs[s], "", Rect2(6, 12, 32, 32))
 		lantern_buttons[s] = b
 		x += 174
 	# move pad: engraved plates, a drawn sign over a small caption (no symbol fonts on web)
-	move_buttons["left"] = _plate("turn_left", "TURN LEFT", Vector2(14, 126), Vector2(162, 92), act.bind("left"), bottom)
-	move_buttons["forward"] = _plate("step", "STEP", Vector2(188, 126), Vector2(162, 92), act.bind("forward"), bottom, true)
-	move_buttons["right"] = _plate("turn_right", "TURN RIGHT", Vector2(362, 126), Vector2(162, 92), act.bind("right"), bottom)
-	move_buttons["wait"] = _plate("wait", "WAIT", Vector2(14, 228), Vector2(162, 88), act.bind("wait"), bottom)
-	move_buttons["back"] = _plate("back", "BACK", Vector2(188, 228), Vector2(162, 88), act.bind("back"), bottom)
-	move_buttons["guide"] = _plate("guide", "FIELD GUIDE", Vector2(362, 228), Vector2(162, 88), _open_guide, bottom)
-	wait_button = _button("WAIT", Vector2(428, 60), Vector2(98, 56), act.bind("wait"), bottom)
+	move_buttons["left"] = _plate("turn_left", "TURN LEFT", Vector2(14, 148), Vector2(162, 92), act.bind("left"), bottom)
+	move_buttons["forward"] = _plate("step", "STEP", Vector2(188, 148), Vector2(162, 92), act.bind("forward"), bottom, true)
+	move_buttons["right"] = _plate("turn_right", "TURN RIGHT", Vector2(362, 148), Vector2(162, 92), act.bind("right"), bottom)
+	move_buttons["wait"] = _plate("wait", "WAIT", Vector2(14, 250), Vector2(162, 88), act.bind("wait"), bottom)
+	move_buttons["back"] = _plate("back", "BACK", Vector2(188, 250), Vector2(162, 88), act.bind("back"), bottom)
+	move_buttons["guide"] = _plate("guide", "FIELD GUIDE", Vector2(362, 250), Vector2(162, 88), _open_guide, bottom)
+	wait_button = _button("WAIT", Vector2(442, 60), Vector2(86, ROW_H), act.bind("wait"), bottom)
 	_plate_style(wait_button)
 	wait_button.add_theme_font_size_override("font_size", 17)
 	wait_button.add_theme_color_override("font_color", Color("#c9ad78"))
 	_layout_bottom()
 	# item column, left edge above the panel (the lantern hand is low right). Shown when usable.
-	item_buttons["hook"] = _button("HOOK", Vector2.ZERO, Vector2(132, 64), act.bind("hook"), hud)
-	item_buttons["pour"] = _button("POUR OIL\n3 oil", Vector2.ZERO, Vector2(132, 64), act.bind("pour"), hud)
-	item_buttons["spark"] = _button("SPARK\n1 oil", Vector2.ZERO, Vector2(132, 64), act.bind("spark"), hud)
+	# bigger and brighter than they were (Blitzo, #85: small, low-contrast, a thrall's cloth behind them)
+	item_buttons["hook"] = _button("HOOK", Vector2.ZERO, ITEM_SIZE, act.bind("hook"), hud)
+	item_buttons["pour"] = _button("POUR OIL\n3 oil", Vector2.ZERO, ITEM_SIZE, act.bind("pour"), hud)
+	item_buttons["spark"] = _button("SPARK\n1 oil", Vector2.ZERO, ITEM_SIZE, act.bind("spark"), hud)
 	for k in item_buttons:
-		item_buttons[k].add_theme_font_size_override("font_size", 15)
-		_plate_style(item_buttons[k])
-		item_buttons[k].add_theme_color_override("font_color", Color("#c9ad78"))
+		item_buttons[k].add_theme_font_size_override("font_size", 18)
+		_item_style(item_buttons[k])
+
+
+## The item plates (HOOK / POUR / SPARK): the brass-rimmed hero plate, near-opaque, light lettering.
+func _item_style(b: Button) -> void:
+	_plate_style(b, true)
+	b.add_theme_color_override("font_color", ITEM_INK)
+	b.add_theme_constant_override("outline_size", 4)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.9))
 
 
 ## Swipe mode: a slim panel, three lantern buttons and WAIT on one row, the view gets the
@@ -1974,9 +2029,9 @@ func _layout_bottom() -> void:
 	for s in [Fog.Lantern.HOODED, Fog.Lantern.NORMAL, Fog.Lantern.BRIGHT]:
 		var b: Button = lantern_buttons[s]
 		b.position = Vector2(x, 60)
-		b.size = Vector2(162 if pad_on else 128, 56)
-		b.add_theme_font_size_override("font_size", 13 if pad_on else 11)
-		x += 174 if pad_on else 138
+		b.size = Vector2(162 if pad_on else 136, ROW_H)
+		b.add_theme_font_size_override("font_size", 13)
+		x += 174 if pad_on else 142
 	for k in move_buttons:
 		move_buttons[k].visible = pad_on
 	wait_button.visible = not pad_on
@@ -2156,10 +2211,101 @@ func _draw_dread() -> void:
 	dread_bar.draw_rect(Rect2(Vector2(-2, -2), r.size + Vector2(4, 4)), UI.BRASS_DIM, false, 1.0)
 
 
-## The corner map: a round scrap of old chart under a brass ring. By default it turns with you
-## (what's ahead is always up) and the brass N runs round the ring; MENU -> MAP: NORTH UP pins it.
-## Floor you remember is worn pale paper, floor in your light glows warm, walls are inked edges with
-## hatching behind them, all fading out toward the rim. Thralls lit now are blood blots; a red ink X
+## Tap the chart: it grows (MAP_BIG) so a phone held at arm's length can read it; tap again to shrink.
+## Called from _unhandled_input on the release of a tap (a finger that didn't travel SWIPE_MIN), once:
+## the touch and its emulated mouse release share one swipe_from, so a tap never toggles twice.
+func _map_hit(window_pos: Vector2) -> bool:
+	if minimap == null:
+		return false
+	var local := minimap.get_global_transform_with_canvas().affine_inverse() * window_pos
+	return Rect2(Vector2.ZERO, MAP_SIZE).has_point(local)
+
+
+func _toggle_map_big() -> void:
+	map_big = not map_big
+	var k := MAP_BIG if map_big else 1.0
+	for n: Control in [minimap, map_paper]:
+		n.scale = Vector2(k, k)
+	map_legend.position = minimap.position + Vector2(0, MAP_SIZE.y * k + 2)
+	if map_big:
+		map_legend.position.x = minimap.position.x + MAP_SIZE.x * (1.0 - k)
+	map_legend.size.x = MAP_SIZE.x * k
+	map_legend.queue_redraw()
+
+
+## The key under the chart: three amber dots = an edge you haven't seen past; a chalk arrow = chalk.
+func _draw_map_legend() -> void:
+	var f: Font = UI.head()
+	var fs := 14
+	var y := 16.0
+	var x := 4.0
+	for k in 3:
+		var dq := Vector2(x + 4.0 + k * 7.0, y - 4.5)
+		map_legend.draw_circle(dq, 3.4, Color(0.05, 0.03, 0.02, 0.9))
+		map_legend.draw_circle(dq, 2.4, Color(1.0, 0.82, 0.4))
+	x += 28.0
+	map_legend.draw_string_outline(f, Vector2(x, y), "UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.015, 0.01, 0.95))
+	map_legend.draw_string(f, Vector2(x, y), "UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+	if game == null or game.chalk.is_empty():
+		return
+	x += f.get_string_size("UNEXPLORED", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+	var a := Vector2(x + 5.0, y - 4.5)
+	var chalk_col := Color(0.98, 0.98, 0.94)
+	map_legend.draw_colored_polygon(PackedVector2Array([a + Vector2(0, -7), a + Vector2(5, 0), a + Vector2(0, -2), a + Vector2(-5, 0)]), chalk_col)
+	map_legend.draw_line(a + Vector2(0, -2), a + Vector2(0, 5), chalk_col, 2.0)
+	x += 14.0
+	map_legend.draw_string_outline(f, Vector2(x, y), "CHALK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.02, 0.015, 0.01, 0.95))
+	map_legend.draw_string(f, Vector2(x, y), "CHALK", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+
+
+## The chalk mark nearest you that your light is on, said in words relative to the way you face
+## ("" if none). Only what's lit: the same thing the floor shows, made readable (Blitzo, 6017d14).
+func _chalk_words() -> String:
+	# standing on a chalked fork: the arrow is about this tile, so turn it into a direction to take
+	if game.chalk.has(game.hunter):
+		return "CHALK HERE: " + _way_word(game.chalk[game.hunter])
+	# otherwise only where the nearest lit mark is, never which way it points: its arrow is about
+	# its own fork, and read from here it pointed people into stone (Blitzo, 90f7198)
+	var best := Vector2i(-1, -1)
+	var bd := 99
+	for cp: Vector2i in game.chalk:
+		if fog.get_state(cp) != Fog.LIT:
+			continue
+		var dd: int = absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y)
+		if dd < bd:
+			bd = dd
+			best = cp
+	if bd > 3:
+		return ""
+	var f: Vector2i = game.facing
+	var r := Vector2i(-f.y, f.x)
+	var rel: Vector2i = best - game.hunter
+	var ahead: int = rel.x * f.x + rel.y * f.y
+	var right: int = rel.x * r.x + rel.y * r.y
+	var parts: Array[String] = []
+	if ahead != 0:
+		parts.append("%d %s" % [absi(ahead), "AHEAD" if ahead > 0 else "BEHIND"])
+	if right != 0:
+		parts.append("%d %s" % [absi(right), "RIGHT" if right > 0 else "LEFT"])
+	return "CHALK MARK: " + ", ".join(parts)   # where the mark is (not which way): it wraps left of the chart
+
+
+## A grid direction said relative to the way you face.
+func _way_word(d: Vector2i) -> String:
+	var f: Vector2i = game.facing
+	if d == f:
+		return "GO AHEAD"
+	if d == -f:
+		return "TURN BACK"
+	if d == Vector2i(-f.y, f.x):
+		return "TURN RIGHT"
+	return "TURN LEFT"
+
+
+## The corner map: a round scrap of old chart under a brass ring. North is up by default (MENU -> MAP:
+## TURNS WITH YOU swings it so what's ahead is up, the brass N running round the ring). The paper is
+## darkened where you know nothing; floor you remember is bright cream, floor in your light glows warm,
+## walls are solid dark ink, an edge you haven't seen past gets amber dots; all fade out toward the rim. Thralls lit now are blood blots; a red ink X
 ## marks where you last saw one. You are the brass arrow in the middle, a faint wedge ahead.
 func _map_xf(v: Vector2) -> Vector2:   # grid point -> point on the map disc
 	var hc := Vector2(game.hunter) + Vector2(0.5, 0.5)
@@ -2183,6 +2329,8 @@ func _draw_map() -> void:
 	var ink := Color(0.16, 0.1, 0.06)
 	var reach := int(ceil(MAP_R / c)) + 1
 	var h: Vector2i = game.hunter
+	# the paper is darkened where you know nothing, so the floor you've walked reads as a pale road
+	minimap.draw_circle(mid, MAP_R - 1.0, Color(0.1, 0.07, 0.04, 0.5))
 	for y in range(maxi(0, h.y - reach), mini(room.size.y, h.y + reach + 1)):
 		for x in range(maxi(0, h.x - reach), mini(room.size.x, h.x + reach + 1)):
 			var p := Vector2i(x, y)
@@ -2205,18 +2353,33 @@ func _draw_map() -> void:
 						edges.append(d)
 				if edges.is_empty():
 					continue
-				var hatch := Color(ink, 0.22 * fade)
+				_map_quad(Vector2(p), -0.02, Color(0.07, 0.045, 0.03, 0.88 * fade))   # stone: solid dark ink
+				var hatch := Color(0.45, 0.36, 0.24, 0.35 * fade)
 				for k in 3:
 					var t := 0.2 + 0.3 * k
 					minimap.draw_line(_map_xf(Vector2(p) + Vector2(t - 0.15, 0.9)), _map_xf(Vector2(p) + Vector2(t + 0.25, 0.1)), hatch, 1.0, true)
 				for d: Vector2i in edges:
 					var a2 := Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.5
 					var t2 := Vector2(-d.y, d.x) * 0.5
-					minimap.draw_line(_map_xf(a2 - t2), _map_xf(a2 + t2), Color(ink, 0.9 * fade), 2.0, true)
+					minimap.draw_line(_map_xf(a2 - t2), _map_xf(a2 + t2), Color(0.02, 0.01, 0.0, fade), 2.5, true)
 			else:
-				_map_quad(Vector2(p), -0.02, Color(0.86, 0.78, 0.6, 0.55 * fade))
+				# remembered floor: bright cream, so it stands off the darkened paper and the black walls
+				_map_quad(Vector2(p), -0.02, Color(0.95, 0.88, 0.7, 0.92 * fade))
 				if lit:
-					_map_quad(Vector2(p), -0.02, Color(1.0, 0.72, 0.32, 0.38 * fade))
+					_map_quad(Vector2(p), -0.02, Color(1.0, 0.72, 0.32, 0.45 * fade))
+				# an edge you haven't seen past yet: a dotted amber line (could be a way on, could be stone)
+				for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+					var n2 := p + d
+					if n2.x < 0 or n2.y < 0 or n2.x >= room.size.x or n2.y >= room.size.y:
+						continue
+					if fog.get_state(n2) != Fog.DARK:
+						continue
+					var a3 := Vector2(p) + Vector2(0.5, 0.5) + Vector2(d) * 0.68   # just past the edge, on the dark paper
+					var t3 := Vector2(-d.y, d.x)
+					for k in 3:
+						var dq := _map_xf(a3 + t3 * (-0.3 + 0.3 * k))
+						minimap.draw_circle(dq, 3.6, Color(0.05, 0.03, 0.02, 0.9 * fade))
+						minimap.draw_circle(dq, 2.5, Color(1.0, 0.82, 0.4, fade))
 				if game.prints.has(p) and lit:   # wet prints: something walked here
 					minimap.draw_circle(q + Vector2(-2, 1), 1.5, Color(ink, 0.7 * fade))
 					minimap.draw_circle(q + Vector2(2, -2), 1.5, Color(ink, 0.7 * fade))
@@ -2228,6 +2391,21 @@ func _draw_map() -> void:
 			var q := _map_xf(Vector2(p) + Vector2(0.5, 0.5))
 			if _map_fade(q) > 0.3:
 				_map_sign(p, Rect2(q - Vector2(c, c) / 2.0, Vector2(c, c)))
+	# chalk at the forks (first nights), copied onto the chart once you've seen it: the road out
+	for cp: Vector2i in game.chalk:
+		if fog.get_state(cp) == Fog.DARK:
+			continue
+		if absi(cp.x - game.hunter.x) + absi(cp.y - game.hunter.y) > 1 and not walked.has(cp):
+			continue   # the marks beside you, plus every one you've stood on: a trail back to the last fork (an open hall is all forks)
+		var cq := _map_xf(Vector2(cp) + Vector2(0.5, 0.5))
+		var cf := _map_fade(cq)
+		if cf <= 0.0:
+			continue
+		var cd := Vector2(game.chalk[cp]).rotated(map_rot)
+		var cs := Vector2(-cd.y, cd.x)
+		var chalk_col := Color(0.98, 0.98, 0.94, cf)
+		minimap.draw_colored_polygon(PackedVector2Array([cq + cd * c * 0.7, cq + cs * c * 0.5, cq + cd * c * 0.15, cq - cs * c * 0.5]), chalk_col)
+		minimap.draw_line(cq + cd * c * 0.15, cq - cd * c * 0.55, chalk_col, 3.0, true)
 	for th in game.thralls:
 		if th.get("gone", false):
 			continue   # burned: no mark
@@ -2285,7 +2463,7 @@ func _draw_map() -> void:
 	var side := Vector2(-f.y, f.x)
 	var wr: float = c * 3.0
 	minimap.draw_colored_polygon(PackedVector2Array([mid, mid + (f + side * 0.8) * wr, mid + f * wr * 1.1, mid + (f - side * 0.8) * wr]), Color(1.0, 0.75, 0.35, 0.22))
-	var arrow := PackedVector2Array([mid + f * 8.0, mid - f * 6.0 + side * 6.0, mid - f * 2.5, mid - f * 6.0 - side * 6.0])
+	var arrow := PackedVector2Array([mid + f * 10.0, mid - f * 7.0 + side * 7.5, mid - f * 3.0, mid - f * 7.0 - side * 7.5])
 	minimap.draw_colored_polygon(arrow, UI.AMBER)
 	arrow.append(arrow[0])
 	minimap.draw_polyline(arrow, Color(0.12, 0.07, 0.03), 1.4, true)
@@ -2432,6 +2610,7 @@ func _toll_line() -> String:
 
 
 func _refresh_hud() -> void:
+	walked[game.hunter] = true
 	oil_count.text = str(game.oil)
 	letters_label.text = "·   LETTERS %d / %d" % [game.letters_read.size(), room.letters.size()]
 	oil_bar.queue_redraw()
@@ -2465,7 +2644,7 @@ func _refresh_hud() -> void:
 		"ignite": "The spark catches. Fire runs along the oil.",
 		"burned": "Something burns in the oil. It doesn't scream.",
 		"crouch": "It crouches, low and still, watching the flame. Move.",
-		"lunge": "It lunges, a pace gone in a heartbeat. Backing off won't stop it coming.",
+		"lunge": "It lunges, a pace gone in a heartbeat. Get away from it: it must rest now.",
 		"torn_free": "Cold hands had you. You tore free and the lantern slopped oil. Next time it won't let go." if game.torn_free \
 				else "Cold hands had you. You tore free, spilling oil. It's lost you for now: get away, or shove past it.",
 		"shoved_past": "You shoulder past the limp thing. It's behind you now. Keep going.",
@@ -2488,6 +2667,18 @@ func _refresh_hud() -> void:
 			if cue in turn_events:
 				extra = said[cue]
 				break
+	if last_event == "cant_pour":   # say which (Blitzo, 90f7198: one line for two causes read as a bug)
+		var t: Vector2i = game.hunter + game.facing
+		if game.oil < Night.SLICK_OIL:
+			extra = "Not enough oil to pour: it takes %d." % Night.SLICK_OIL
+		elif room.is_wall(t):
+			extra = "Stone in front of you. Face open floor to pour."
+		elif game.burning(t):
+			extra = "It's burning there. Wait for the fire to die."
+		elif game.slicks.has(t):
+			extra = "That stone is already soaked. Back off a step to pour more, or SPARK it."
+	if extra != "" and last_event == "blocked" and game.chalk.has(game.hunter):
+		extra += " The chalk here says " + _way_word(game.chalk[game.hunter]).to_lower() + "."
 	if extra != "":
 		s = extra
 	elif _hook_ready():
@@ -2501,7 +2692,7 @@ func _refresh_hud() -> void:
 	elif atmosphere_caption:
 		s = "A distant, wavering note. Then silence."
 	if game.turn < 3 and extra == "":
-		s = "Swipe up to walk (hold to keep going), down to back away, sideways to turn. Find the bell."
+		s = "Swipe up to walk (hold to keep going), sideways to turn. Find the bell."
 	status_label.text = s
 	if item_buttons:
 		item_buttons.hook.visible = game.hook_wear > 0
@@ -2511,8 +2702,7 @@ func _refresh_hud() -> void:
 			if in_reach:
 				UI.lit(item_buttons.hook)
 			else:
-				_plate_style(item_buttons.hook)
-				item_buttons.hook.add_theme_color_override("font_color", Color("#c9ad78"))
+				_item_style(item_buttons.hook)
 				item_buttons.hook.remove_theme_color_override("font_hover_color")
 				item_buttons.hook.modulate = Color.WHITE
 		hook_ready = in_reach
@@ -2523,11 +2713,11 @@ func _refresh_hud() -> void:
 				return not th.get("gone", false) and not th.get("lying", false) and fog.get_state(th.pos) == Fog.LIT)):
 			tools_shown = true
 		item_buttons.pour.visible = tools_shown
-		var y: float = _ui_h() - _bh() - 12 - 64
+		var y: float = _ui_h() - _bh() - 12 - ITEM_SIZE.y
 		for k in ["spark", "pour", "hook"]:
 			if item_buttons[k].visible:
-				item_buttons[k].position = Vector2(14, y)
-				y -= 74
+				item_buttons[k].position = Vector2(12, y)
+				y -= ITEM_SIZE.y + 10
 	for k in lantern_buttons:
 		if k == game.setting:
 			UI.lit(lantern_buttons[k])
@@ -2535,6 +2725,10 @@ func _refresh_hud() -> void:
 			UI.unlit(lantern_buttons[k])
 	if minimap:
 		minimap.queue_redraw()
+	if map_legend:
+		map_legend.queue_redraw()
+	if chalk_cue:
+		chalk_cue.text = _chalk_words()
 
 
 # ---------------------------------------------------------------- title, field notes, guide
@@ -2631,7 +2825,7 @@ func _show_title() -> void:
 		_center(hints, modal, by + 152, 340)
 	var rec_line := Record.summary(record)
 	if rec_line != "":
-		var rl := _label(rec_line.to_upper(), 15, UI.DIM, UI.head())
+		var rl := _label(rec_line.to_upper(), 15, Color(UI.TEXT, 0.86), UI.head())
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rl.add_theme_constant_override("outline_size", 8)
 		rl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
@@ -2646,22 +2840,35 @@ func _show_title() -> void:
 	bug.add_theme_font_size_override("font_size", 18)
 	bug.add_theme_font_override("font", UI.italic())
 	for st in ["font_color", "font_hover_color", "font_focus_color"]:
-		bug.add_theme_color_override(st, Color(UI.DIM, 0.85))
+		bug.add_theme_color_override(st, Color(UI.TEXT, 0.8))
 	bug.add_theme_color_override("font_pressed_color", UI.AMBER)
 	bug.add_theme_constant_override("outline_size", 8)   # it sits on bright wet cobbles: keep it readable
 	bug.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	bug.pressed.connect(_open_report)
 	_center(bug, modal, by + 212, 200)
 	title_report = bug
-	var foot := _label("Ring the bell before your oil runs out.", 17, UI.DIM, UI.italic())
+	# a tap made while the game was still loading (a long black screen on slow phones) used to land on the
+	# title the moment it appeared and flip HINTS off (Blitzo, 7585cb7): the title ignores taps for a moment
+	if not capture_mode:
+		var guarded: Array = modal.find_children("*", "Button", true, false)
+		for b: Button in guarded:
+			b.disabled = true
+		get_tree().create_timer(TITLE_TAP_GRACE).timeout.connect(func():
+			for b in guarded:   # untyped: a title rebuilt on resize frees these, and a typed loop var errors on a freed one
+				if is_instance_valid(b):
+					b.disabled = false)
+	# a night can't be resumed after the app closes (only the record is saved): say so up front
+	var foot := _label("Ring the bell before your oil runs out. Each night starts fresh.", 17, Color(UI.TEXT, 0.86), UI.italic())
+	foot.add_theme_constant_override("outline_size", 8)   # on bright wet cobbles
+	foot.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center(foot, modal, _ui_h() - 64, UI_W)
 	# the exact build, small and low, so a tester can quote it
-	var ver := _label(_build_tag(), 14, Color(UI.DIM, 0.6), UI.head())
+	var ver := _label(_build_tag(), 15, Color(UI.TEXT, 0.88), UI.head())   # quotable: light, not faint
 	ver.name = "BuildTag"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ver.add_theme_constant_override("outline_size", 6)
+	ver.add_theme_constant_override("outline_size", 8)
 	ver.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 	_center(ver, modal, _ui_h() - 30, UI_W)
 	title_build = ver
@@ -2683,30 +2890,72 @@ func _begin() -> void:
 
 ## One field note, centred on the view. Tap GOT IT (or Enter) to put it away.
 func _show_card(id: String) -> void:
-	modal = _sheet(0.55)
+	modal = _sheet(0.72)   # darker behind the note: the words sit on near-black, not on the scene
 	var card := PanelContainer.new()
+	var pad := MarginContainer.new()
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 8)
+	pad.add_theme_constant_override("margin_top", 4)
+	pad.add_theme_constant_override("margin_bottom", 4)
+	card.add_child(pad)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	card.add_child(box)
-	var kicker := _label("FIELD NOTE", 13, UI.DIM, UI.head())
+	box.add_theme_constant_override("separation", 14)
+	pad.add_child(box)
+	var kicker := _label("FIELD NOTE", 16, Color(UI.TEXT, 0.8), UI.head())
 	box.add_child(kicker)
-	var head := _label(Lessons.CARDS[id][0], 26, UI.AMBER, UI.head())
+	var head := _label(Lessons.CARDS[id][0], 31, UI.AMBER, UI.head())
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD
 	box.add_child(head)
-	var body := _label(Lessons.CARDS[id][1], 20, UI.TEXT)
+	var rule := ColorRect.new()   # a thin brass rule between the heading and the words
+	rule.color = Color(UI.BRASS, 0.8)
+	rule.custom_minimum_size = Vector2(0, 1)
+	box.add_child(rule)
+	var body := _label(Lessons.CARDS[id][1], NOTE_BODY, Color(1.0, 0.97, 0.9))   # near-white on near-black
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	body.add_theme_constant_override("line_spacing", -2)
+	body.add_theme_constant_override("line_spacing", 2)
 	box.add_child(body)
 	var ok := Button.new()
 	ok.text = "GOT IT"
 	ok.focus_mode = Control.FOCUS_NONE
-	ok.custom_minimum_size = Vector2(0, 58)
+	ok.custom_minimum_size = Vector2(0, 68)
+	ok.add_theme_font_size_override("font_size", 22)
 	ok.pressed.connect(_close_card.bind(id))
-	box.add_child(ok)
 	card_ok = ok
-	card.custom_minimum_size.x = 470
-	card.position = Vector2((UI_W - 470) / 2.0, TOP_H + 70)
+	card.custom_minimum_size.x = 512
+	card.position = Vector2((UI_W - 512) / 2.0, TOP_H + 40)
 	modal.add_child(card)
+	# GOT IT always sits in the same place, just above the bottom panel, whatever the note's length
+	# (Blitzo, 6017d14: it moved card to card, so a second tap on the same spot missed it)
+	ok.size = Vector2(400, 72)
+	ok.position = Vector2((UI_W - 400) / 2.0, _ui_h() - NOTE_SLOT_H - 14 - 72)   # SLIM_H even with MOVE BUTTONS on: the pad's taller panel would push it up over the note's words
+	modal.add_child(ok)
+	var nudge := _label("TAP GOT IT TO GO ON", 18, UI.AMBER, UI.head())
+	nudge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nudge.modulate.a = 0.0
+	nudge.add_theme_constant_override("outline_size", 6)
+	nudge.add_theme_color_override("font_outline_color", Color(0.02, 0.015, 0.01, 0.95))
+	_center(nudge, modal, ok.position.y - 32, UI_W)
+	card_nudge = nudge
+	modal.gui_input.connect(_on_note_sheet_tap)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap on the note's words counts too, once
+	card.gui_input.connect(_on_note_sheet_tap)
+	modal.get_child(0).gui_input.connect(_on_note_sheet_tap)   # the dimming wing takes taps past the 540 frame
+
+
+## A tap that lands beside a field note isn't lost silently: GOT IT flashes and says so.
+func _on_note_sheet_tap(event: InputEvent) -> void:
+	var press: bool = event is InputEventScreenTouch and event.pressed
+	press = press or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if not press or card_ok == null or card_nudge == null:
+		return
+	# GOT IT lights up amber-rimmed and swells twice, and the line under it says what to do
+	UI.lit(card_ok)
+	card_ok.pivot_offset = card_ok.size / 2.0
+	card_nudge.modulate.a = 1.0
+	var tw := card_ok.create_tween()   # the button owns it: freed with the note, never left running
+	for k in 2:
+		tw.tween_property(card_ok, "scale", Vector2(1.06, 1.12), 0.14)
+		tw.tween_property(card_ok, "scale", Vector2.ONE, 0.18)
 
 
 ## A letter you just read, as a page held up to the flame. Always shown (story, not a hint).
@@ -2779,10 +3028,12 @@ func _close_page() -> void:
 
 func _close_card(id: String) -> void:
 	seen[id] = true
+	last_card_turn = game.turn
 	_save_hints()
 	modal.queue_free()
 	modal = null
 	card_ok = null
+	card_nudge = null
 	_teach()
 
 
@@ -2792,13 +3043,40 @@ func _teach(event: String = "") -> void:
 		return
 	# every event of the last turn gets a chance, not just the headline (panic + out_of_oil
 	# on one turn used to drop the panic card)
+	# danger notes first, looked for on their own: a calm note that stays due (HOOK, OIL SLICK while
+	# the hook is in hand) must never stand in front of one and make it wait out the gap.
+	# One card a turn, danger included (they chained mid-lunge, Blitzo a65db38), and it is always the
+	# most pressing one due (Lessons.URGENT: IT LUNGED before BEHIND YOU before THRALLS). One held from
+	# an earlier turn only wins if nothing more pressing is due now; the HUD and sound cues never wait.
+	var one_a_turn: bool = not capture_mode and last_card_turn == game.turn
+	var urgent_now: Array = Lessons.urgent_due(game, seen, [event] + turn_events)
+	for held: String in pending_notes.duplicate():
+		if seen.has(held) or not Lessons.still_due(held, game):
+			pending_notes.erase(held)   # no longer true (or seen): dropped; it comes back when it's next due
+		elif not held in urgent_now:
+			urgent_now.append(held)
+	if one_a_turn:
+		for id: String in urgent_now:   # hold them all; each comes on its own later turn, most pressing first
+			if not id in pending_notes:
+				pending_notes.append(id)
+		return
+	var top: String = Lessons.most_urgent(urgent_now)
+	if top != "":
+		pending_notes.erase(top)
+		_show_card(top)
+		return
 	var id := ""
 	for ev in [event] + turn_events:
 		id = Lessons.due(game, seen, ev)
 		if id != "":
 			break
-	if id != "":
-		_show_card(id)
+	if id == "":
+		return
+	# one calm note at a time: after one is put away, the next waits a few turns (Blitzo, #85:
+	# eleven cards in ten minutes, back to back). Danger notes still come at once.
+	if not capture_mode and not id in CARD_URGENT and game.turn - last_card_turn < CARD_GAP:
+		return
+	_show_card(id)
 
 
 ## Every field note in one scroll, any time (top-bar ? or FIELD GUIDE).
@@ -3034,9 +3312,11 @@ func _load_hints() -> void:
 	var cfg := ConfigFile.new()
 	if capture_mode or cfg.load("user://lethemoor.cfg") != OK:
 		return
+	if SettingsMigrate.migrate(cfg):   # once: old builds stored a turning chart for everyone
+		cfg.save("user://lethemoor.cfg")
 	hints_on = cfg.get_value("hints", "on", true)
 	pad_on = cfg.get_value("controls", "pad", false)
-	map_north_up = cfg.get_value("controls", "map_north_up", false)
+	map_north_up = cfg.get_value("controls", "map_north_up", true)   # north up unless you chose TURNS WITH YOU
 	for id in cfg.get_value("hints", "seen", []):
 		seen[id] = true
 	var rd = cfg.get_value("record", "data", Record.blank())
@@ -3063,6 +3343,7 @@ func _save_hints() -> void:
 	cfg.set_value("hints", "seen", seen.keys())
 	cfg.set_value("controls", "pad", pad_on)
 	cfg.set_value("controls", "map_north_up", map_north_up)
+	SettingsMigrate.mark(cfg)   # a TURNS WITH YOU chosen on this build is never flipped back
 	cfg.save("user://lethemoor.cfg")
 
 
@@ -4029,6 +4310,9 @@ func _capture() -> void:
 		print("FWD ", "PASS" if game.hunter == at + f0 and game.turn == 1 and cam_ok and last_event != "blocked" else "FAIL", " hunter=", game.hunter, " cam_ok=", cam_ok)
 		await _go("right")
 		print("TURN ", "PASS" if game.facing == Vector2i(-f0.y, f0.x) and game.turn == 2 else "FAIL", " facing=", game.facing)
+		for _i in 3:
+			await get_tree().process_frame
+		print("NORTHUP ", "PASS" if map_north_up and absf(map_rot) < 0.002 else "FAIL", " north_up=", map_north_up, " rot=", map_rot)   # default chart stays put through a turn
 		var turn_before: int = game.turn
 		await _swipe_real(Vector2(380, 420), Vector2(240, 430))   # a finger dragged left = turn left
 		print("SWIPE ", "PASS" if game.facing == f0 and game.turn == turn_before + 1 else "FAIL", " facing=", game.facing)
@@ -4216,7 +4500,7 @@ func _capture_trap() -> void:
 	await _capture_hook_poses()
 	await _press(item_buttons.hook)
 	await _shot("fp_trap_hook")
-	var plate_back: bool = item_buttons.hook.get_theme_color("font_color") == Color("#c9ad78") and item_buttons.hook.has_theme_stylebox_override("normal")
+	var plate_back: bool = item_buttons.hook.get_theme_color("font_color") == ITEM_INK and item_buttons.hook.has_theme_stylebox_override("normal")
 	print("HOOK GLOW ", "PASS" if glow_on and not hook_ready and plate_back else "FAIL", " (lit with it 2 ahead, back on its brass plate once it's knocked to 3)")
 	print("HOOK ", "PASS" if b.pos == west + Vector2i(-3, 0) and b.stun > 0 and game.hook_wear == Night.HOOK_WEAR - 1 else "FAIL", " at=", b.pos)
 	capture_phase = 4

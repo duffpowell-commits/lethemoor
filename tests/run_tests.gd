@@ -6,6 +6,7 @@ extends SceneTree
 const Fog = preload("res://scripts/sim/fog.gd")
 const Room = preload("res://scripts/sim/room.gd")
 const Night = preload("res://scripts/sim/night.gd")
+const SettingsMigrate = preload("res://scripts/settings_migrate.gd")
 
 var failures := 0
 var passed := 0
@@ -398,6 +399,116 @@ func test_start_facing_open_corridor() -> void:
 	var ahead: Vector2i = g.hunter + g.facing
 	check(not g.room.is_wall(ahead), "start facing a wall")
 	check(g.facing == Vector2i.RIGHT, "one_night starts looking down the long corridor east")
+
+
+func test_danger_notes_most_pressing_first() -> void:
+	# one field note a turn (the view), so when several danger notes are due the most pressing wins
+	check(Lessons.most_urgent(["horror", "behind", "lunge"]) == "lunge", "IT LUNGED beats BEHIND YOU and THRALLS")
+	check(Lessons.most_urgent(["horror", "behind"]) == "behind", "BEHIND YOU beats THRALLS")
+	check(Lessons.most_urgent(["flicker", "horror"]) == "horror", "THRALLS beats THE FLAME GUTTERS")
+	check(Lessons.most_urgent(["hook", "oil"]) == "", "calm notes are never picked as danger notes")
+	for id: String in Lessons.URGENT:
+		check(Lessons.CARDS.has(id) and id in Lessons.ORDER, "danger note %s is a real card" % id)
+	var g = Night.start("#####\n#H..#\n#####")
+	var seen := {"goal": true}
+	check(Lessons.urgent_due(g, seen, ["lunge"]).front() == "lunge", "a lunge this turn: IT LUNGED is first in line")
+	check(not "lunge" in Lessons.urgent_due(g, {"goal": true, "lunge": true}, ["lunge"]), "a seen note is never due again")
+
+
+func test_held_danger_note_dropped_when_no_longer_true() -> void:
+	# a danger note held for a later turn (one card a turn) is shown only if it still applies:
+	# BEHIND YOU a turn after you turned to face it would be wrong (review of 88ae63a)
+	var b = Night.start("########\n#..H...#\n########\n")
+	b.facing = Vector2i.RIGHT
+	b.thralls.append({"pos": Vector2i(1, 1), "kind": "thrall", "target": null, "last_seen": null})
+	check(Lessons.still_due("behind", b), "held BEHIND YOU still applies while it's at your back")
+	b.facing = Vector2i.LEFT
+	check(not Lessons.still_due("behind", b), "held BEHIND YOU is dropped once you face it")
+	check(Lessons.still_due("lunge", b) and Lessons.still_due("torn", b) and Lessons.still_due("panic", b) \
+			and Lessons.still_due("rose", b), "event notes (it happened) are kept and shown late")
+	check(not Lessons.still_due("down", b), "held IT'S DOWN is dropped when nothing is down (it's back up)")
+	b.thralls[0].pos = b.hunter + Vector2i.LEFT
+	b.thralls[0]["stun"] = 2
+	b.set_lantern(Fog.Lantern.HOODED)   # shoved past while hooded: it's beside you but not lit
+	check(not Lessons._now("down", b, ""), "set-up: hooded, the downed one beside you isn't lit")
+	check(Lessons.still_due("down", b), "held IT'S DOWN stays while the one you shoved past is still down beside you")
+	check(Lessons.CARDS.stalker[1].contains("face her") and Lessons.CARDS.stalker[1].contains("Three turns") \
+			and Night.STALKER_RECOIL == 3, "the bride's note says what test_held_light_drives_the_bride_off proves")
+
+
+func test_bride_note_advice_works() -> void:
+	# THE BRIDE says: face her and hold her lit three turns; right at your back, don't turn: hood,
+	# walk on three steps, go BRIGHT, turn round and hold her. Play both, early and once she hunts blind.
+	for start_turn in [0, Night.STALKER_WAKES + 1]:
+		# she's lit, in front-ish: turn to face (here already facing) and hold her
+		var g = Night.start("###############\n#.............#\n#.......H.S...#\n#.............#\n###############")
+		g.facing = Vector2i.RIGHT
+		g.turn = start_turn
+		var ev: Array = []
+		var recoiled := false
+		for i in Night.STALKER_RECOIL + 1:
+			ev = g.wait()
+			recoiled = recoiled or "recoiled" in ev
+		check(recoiled and not g.dead, "turn %d: held in your light, she's driven off" % start_turn)
+		# right at your back: turning now is death (the hole the note closes)
+		var t = Night.start("###############\n#.............#\n#.....SH......#\n#.............#\n###############")
+		t.facing = Vector2i.RIGHT
+		t.turn = start_turn
+		t.turn_by(1)
+		check(t.dead, "turn %d: she's at your back and you turn: taken (so the note must not say 'turn' here)" % start_turn)
+		# the note's move: hood, walk on three, BRIGHT, turn round (two turns), hold
+		var b = Night.start("###############\n#.............#\n#.....SH......#\n#.............#\n###############")
+		b.facing = Vector2i.RIGHT
+		b.turn = start_turn
+		b.set_lantern(Fog.Lantern.HOODED)
+		for i in 3:
+			b.step_dir(b.facing)
+		b.set_lantern(Fog.Lantern.BRIGHT)
+		b.turn_by(1)
+		b.turn_by(1)
+		recoiled = false
+		for i in Night.STALKER_RECOIL + 1:
+			ev = b.wait()
+			recoiled = recoiled or "recoiled" in ev
+		check(not b.dead, "turn %d: hood, walk on, BRIGHT, turn round: you live" % start_turn)
+		check(recoiled, "turn %d: and held in the light she's driven off" % start_turn)
+
+
+func test_lunge_note_advice_works() -> void:
+	# IT LUNGED says: in front of you, step back; behind you, walk on; beside you, step either way.
+	# Play each and check you really moved away (a refused step costs nothing, so "not caught" alone proves nothing).
+	for case in [["in front", "#############\n#.....H.T...#\n#############", Vector2i.RIGHT, "back"],
+			["behind", "#############\n#...T.H.....#\n#############", Vector2i.RIGHT, "on"],
+			["beside", "###########\n#.........#\n#..H......#\n#.........#\n#..T......#\n###########", Vector2i.RIGHT, "side"]]:
+		var g = Night.start(case[1])
+		g.facing = case[2]
+		var ev: Array = g.wait()
+		ev = g.wait()
+		check("lunge" in ev, "set-up (%s): it lunged" % case[0])
+		var th: Dictionary = g.thralls[0]
+		for i in 4:
+			var before: Vector2i = g.hunter
+			var gap0: int = absi(th.pos.x - g.hunter.x) + absi(th.pos.y - g.hunter.y)
+			match case[3]:
+				"back": ev = g.step_dir(-g.facing)
+				"on": ev = g.step_dir(g.facing)
+				"side": ev = g.step_dir(g.facing)   # it's below you, you face right: a step to either side
+			check(g.hunter != before, "%s, turn %d: the advised step is open and you took it" % [case[0], i])
+			check(not ("torn_free" in ev or "grabbed" in ev or "taken" in ev) and not g.dead, "%s, turn %d: not caught" % [case[0], i])
+			var gap1: int = absi(th.pos.x - g.hunter.x) + absi(th.pos.y - g.hunter.y)
+			check(gap1 >= 2, "%s, turn %d: it's not beside you after your step (gap %d -> %d)" % [case[0], i, gap0, gap1])
+		# and the wrong move really is wrong: step toward it (refused while lit) or stand still gets you grabbed
+		var w = Night.start(case[1])
+		w.facing = case[2]
+		w.wait()
+		w.wait()
+		var caught := false
+		for i in 3:
+			var e2: Array = w.wait()
+			if "torn_free" in e2 or "grabbed" in e2 or "taken" in e2 or w.dead:
+				caught = true
+				break
+		check(caught, "%s: standing still after the lunge gets you caught" % case[0])
 
 
 func test_lessons_teach_in_order() -> void:
@@ -1347,3 +1458,114 @@ func test_pour_explained_when_hook_shows_it() -> void:
 	g.hook_wear = Night.HOOK_WEAR
 	check(Lessons.due(g, seen) == "slick", "the hook in hand shows POUR, so its note is due too")
 	check(Lessons.due(g, {"goal": true}) == "hook", "the boathook note still comes first")
+
+
+## Dec 2 settings migration: an old build's stored turning chart becomes north up once;
+## nothing else in the file changes, a choice made on this build sticks, and it can be undone.
+func _old_cfg(north_up) -> ConfigFile:
+	var c := ConfigFile.new()
+	c.set_value("hints", "on", false)
+	c.set_value("hints", "seen", ["goal", "chalk"])
+	c.set_value("controls", "pad", true)
+	if north_up != null:
+		c.set_value("controls", "map_north_up", north_up)
+	c.set_value("record", "data", {"nights": 2, "bells": 1, "best": "B", "unlocks": ["deeper", "keep1"]})
+	c.set_value("record", "deep_on", true)
+	c.set_value("audio", "muted", true)
+	c.set_value("perf", "graphics", 1)
+	return c
+
+
+func _cfg_text(c: ConfigFile, skip_meta := true) -> String:
+	var out := ""
+	for sec in c.get_sections():
+		if skip_meta and sec == "meta":
+			continue
+		for k in c.get_section_keys(sec):
+			if sec == "controls" and k == "map_north_up":
+				continue
+			out += "%s/%s=%s\n" % [sec, k, var_to_str(c.get_value(sec, k))]
+	return out
+
+
+func test_settings_migration_through_the_game_save_path() -> void:
+	# the real view code: an old file is migrated on load, a TURNS WITH YOU chosen afterwards is saved with
+	# the marker by _save_hints, and the next load keeps it (removing SettingsMigrate.mark in _save_hints fails this)
+	var path := "user://lethemoor.cfg"
+	var backup := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	var old := ConfigFile.new()
+	old.set_value("controls", "map_north_up", false)
+	old.set_value("record", "data", {"nights": 2})
+	old.save(path)
+	var FpView = load("res://scripts/fp_view.gd")
+	var v = FpView.new()
+	v._load_hints()
+	check(v.map_north_up == true, "game path: an old turning chart loads north up")
+	v.map_north_up = false   # the player picks TURNS WITH YOU in the menu
+	v._save_hints()
+	var w = FpView.new()
+	w._load_hints()
+	check(w.map_north_up == false, "game path: TURNS WITH YOU chosen after the migration survives the next launch")
+	check(w.record.get("nights", 0) == 2, "game path: the record is untouched")
+	v.free()
+	w.free()
+	# a fresh install: no file at load, so nothing migrates; the first save must carry the marker or the
+	# next launch would flip the player's TURNS WITH YOU back to north up
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var f1 = FpView.new()
+	f1._load_hints()
+	f1.map_north_up = false
+	f1._save_hints()
+	var f2 = FpView.new()
+	f2._load_hints()
+	check(f2.map_north_up == false, "fresh install: TURNS WITH YOU chosen on the first night survives the next launch")
+	f1.free()
+	f2.free()
+	if backup != "":
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(backup)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_settings_migration_ignores_a_damaged_value() -> void:
+	var c := ConfigFile.new()
+	c.set_value("controls", "map_north_up", "yes")
+	check(SettingsMigrate.migrate(c), "a damaged value still gets the marker (runs once)")
+	check(c.get_value("controls", "map_north_up") == "yes", "a non-bool value is left alone, not an error")
+	check(not SettingsMigrate.migrate(c), "and it doesn't run again")
+
+
+func test_settings_migration_flips_old_turning_chart_once() -> void:
+	var c := _old_cfg(false)
+	var others := _cfg_text(c)
+	check(SettingsMigrate.migrate(c), "migration runs on an old file")
+	check(c.get_value("controls", "map_north_up") == true, "old stored turning chart becomes north up")
+	check(_cfg_text(c) == others, "every other setting and the record are untouched")
+	check(c.get_value("meta", SettingsMigrate.BEFORE_KEY) == false, "old value kept for undo")
+	c.set_value("controls", "map_north_up", false)   # player picks TURNS WITH YOU after the fix
+	check(not SettingsMigrate.migrate(c), "second run does nothing")
+	check(c.get_value("controls", "map_north_up") == false, "a choice made after the migration sticks")
+
+
+func test_settings_migration_respects_new_build_files() -> void:
+	var c := _old_cfg(false)
+	SettingsMigrate.mark(c)   # written by this build: TURNS WITH YOU was a real choice
+	check(not SettingsMigrate.migrate(c), "marked file is not migrated")
+	check(c.get_value("controls", "map_north_up") == false, "chosen turning chart kept")
+	var fresh := _old_cfg(null)   # e.g. audio wrote the file before any chart setting existed
+	var others := _cfg_text(fresh)
+	check(SettingsMigrate.migrate(fresh), "marker added to a file without a chart key")
+	check(not fresh.has_section_key("controls", "map_north_up"), "no chart key invented: the code default (north up) applies")
+	check(_cfg_text(fresh) == others, "nothing else touched")
+	var up := _old_cfg(true)
+	SettingsMigrate.migrate(up)
+	check(up.get_value("controls", "map_north_up") == true, "north up stays north up")
+
+
+func test_settings_migration_undo_restores_exactly() -> void:
+	var c := _old_cfg(false)
+	var before := _cfg_text(c, false) + var_to_str(c.get_value("controls", "map_north_up"))
+	SettingsMigrate.migrate(c)
+	SettingsMigrate.undo(c)
+	check(_cfg_text(c, false) + var_to_str(c.get_value("controls", "map_north_up")) == before, "undo gives back the original file")
