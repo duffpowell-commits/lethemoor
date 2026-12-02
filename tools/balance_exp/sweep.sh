@@ -8,10 +8,10 @@ python3 tools/balance_exp/make_variants.py >/dev/null
 OUT=${OUT:-/tmp/balance_exp.jsonl}
 : > "$OUT"
 for nights in gentle half normal deeper; do
-  for variant in live base turnoil warn both; do
+  for variant in ${VARIANTS:-live base turnoil warn both oil10 oil15 bottles cleaver}; do
     godot --headless --path . --script tools/balance_exp/run.gd -- $variant newcomer $nights 200 1 2>&1 | sed -n 's/^EXP //p' >> "$OUT" &
     godot --headless --path . --script tools/balance_exp/run.gd -- $variant expert $nights 300 1 2>&1 | sed -n 's/^EXP //p' >> "$OUT" &
     wait
   done
 done
-echo "cells: $(wc -l < "$OUT") (want 40)"
+echo "cells: $(wc -l < "$OUT")"

@@ -78,7 +78,14 @@ const QUIET_NEAR := 3           # within this many tiles a thrall makes no sound
 const PRINT_TURNS := 10         # a thrall's wet footprints dry after this many turns
 const CORPSE_WAKE := 2          # a corpse gets up when you're this close and it's not in your view cone
 const RISE_TURNS := 1           # getting up costs it this many of its turns
-const NOISE := {"hook_hit": 4, "hook_miss": 3, "pour": 2, "spark": 3, "fire": 3}
+const EXP_EXTRA_OIL := 0       # EXP A (intro nights only)
+const EXP_BOTTLES := false
+const EXP_CLEAVER := false
+const BOTTLE_RANGE := 4
+const BOTTLE_CARRY := 2
+const CLEAVER_USES := 2
+const CLEAVER_CHANCE := 0.4
+const NOISE := {"bottle": 6, "cleave": 5, "hook_hit": 4, "hook_miss": 3, "pour": 2, "spark": 3, "fire": 3}
 const RANKS := ["S", "A", "B", "C", "D"]
 const GRADES := [[35, "S"], [29, "A"], [23, "B"], [18, "C"], [0, "D"]]   # +15 on Nov 19 when start oil went 45 -> 60
 ## How far a thrall notices your lantern (tiles, needs line of sight).
@@ -154,6 +161,7 @@ static func start_dealt(room_text: String, seed: int, deeper := false, gentle :=
 	elif n.half:
 		n.oil += HALF_OIL
 		n._chalk_road()
+	n._exp_items()
 	return n
 
 
@@ -520,6 +528,8 @@ func _hear(events: Array) -> void:
 		var best = null
 		var best_level := 0
 		for nz in noises:
+			if nz.kind == "bottle" and th.get("kind", "thrall") == "stalker":
+				continue   # EXP B: the bride answers only to light
 			if nz.level <= best_level:
 				continue
 			var reach: Dictionary = room.reachable(th.pos, nz.level)
@@ -570,6 +580,7 @@ func _end_turn(events: Array) -> Array:
 		hooks_left.erase(hunter)
 		hook_wear = HOOK_WEAR
 		events.append("hook_found")
+	_exp_pickup(events)
 	if flasks_left.has(hunter):
 		flasks_left.erase(hunter)
 		oil += flask_oil()
@@ -916,3 +927,105 @@ func _mark_killer(th: Dictionary) -> void:
 func _die(why: String) -> void:
 	dead = true
 	cause = why
+
+
+## ---- EXP survival items (tools/balance_exp only; docs/SURVIVAL_OPTIONS_PROPOSAL.md) ----
+var exp_flasks := {}            # EXP A: tile -> oil in the extra intro-night flask
+var bottles_left: Array = []    # EXP B: bottles on the floor
+var bottles := 0                # EXP B: bottles in hand (max BOTTLE_CARRY)
+var cleavers_left: Array = []   # EXP C: cleaver on the floor
+var cleaver_wear := 0           # EXP C: uses left in the cleaver in your hand
+var exp_counts := {}            # EXP: what got picked up / used tonight (runner reads it)
+
+
+func _exp_road_at(road: Array, frac: float) -> Vector2i:
+	return road[clampi(int(round(frac * (road.size() - 1))), 1, road.size() - 2)]
+
+
+func _exp_items() -> void:
+	if room.bells.is_empty() or seed <= 0:
+		return
+	var road: Array = room.path_in(room.reachable(hunter, 9999), hunter, room.bells[0])
+	if road.size() < 6:
+		return
+	if EXP_EXTRA_OIL > 0 and (gentle or half):
+		exp_flasks[_exp_road_at(road, 0.5)] = EXP_EXTRA_OIL
+	if EXP_BOTTLES:
+		bottles_left = [_exp_road_at(road, 0.25), _exp_road_at(road, 0.6)]
+	if EXP_CLEAVER:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed * 29 + 11
+		if rng.randf() < CLEAVER_CHANCE:
+			cleavers_left = [_exp_road_at(road, 0.4)]
+
+
+func _exp_pickup(events: Array) -> void:
+	if exp_flasks.has(hunter):
+		oil += exp_flasks[hunter]
+		exp_flasks.erase(hunter)
+		exp_counts["extra_oil"] = exp_counts.get("extra_oil", 0) + 1
+		events.append("oil")
+	if bottles_left.has(hunter) and bottles < BOTTLE_CARRY:
+		bottles_left.erase(hunter)
+		bottles += 1
+		exp_counts["bottle_found"] = exp_counts.get("bottle_found", 0) + 1
+		events.append("bottle_found")
+	if cleavers_left.has(hunter):
+		cleavers_left.erase(hunter)
+		cleaver_wear = CLEAVER_USES
+		exp_counts["cleaver_found"] = exp_counts.get("cleaver_found", 0) + 1
+		events.append("cleaver_found")
+
+
+## Where a thrown bottle smashes: the farthest open tile up to BOTTLE_RANGE ahead, short of a wall. null if none.
+func throw_target():
+	var out = null
+	for r in range(1, BOTTLE_RANGE + 1):
+		var t: Vector2i = hunter + facing * r
+		if room.is_wall(t):
+			break
+		out = t
+	return out
+
+
+func throw_bottle() -> Array:
+	var t = throw_target()
+	if over() or bottles <= 0 or t == null:
+		return []
+	_quiet()
+	bottles -= 1
+	exp_counts["bottle_thrown"] = exp_counts.get("bottle_thrown", 0) + 1
+	make_noise(t, "bottle")
+	return _end_turn(["bottle"])
+
+
+## The thrall the cleaver would hit: directly in front, beside you, standing (not the bride).
+func cleave_target() -> int:
+	var i := thrall_at(hunter + facing)
+	if i < 0 or cleaver_wear <= 0:
+		return -1
+	var th: Dictionary = thralls[i]
+	if th.get("kind", "thrall") != "thrall" or th.get("lying", false) or th.get("gone", false):
+		return -1
+	return i
+
+
+func cleave() -> Array:
+	var i := cleave_target()
+	if over() or i < 0:
+		return []
+	_quiet()
+	var th: Dictionary = thralls[i]
+	th.lying = true          # it drops and plays dead: a corpse again, it gets up by the corpse rule
+	th.target = null
+	th.crouched = false
+	th.roused = false
+	th.stun = 0
+	th.seen = false
+	cleaver_wear -= 1
+	exp_counts["cleave"] = exp_counts.get("cleave", 0) + 1
+	make_noise(hunter, "cleave")
+	var events: Array = ["cleave_hit"]
+	if cleaver_wear == 0:
+		events.append("cleaver_broke")
+	return _end_turn(events)

@@ -53,6 +53,9 @@ func _count(ev: Array) -> void:
 func _tally(g) -> void:
 	m.fingerprint = hash([m.fingerprint, g.turn, g.oil, g.hunter, g.dead, g.rang])
 	m.oil_end.append(g.oil)
+	if "exp_counts" in g:
+		for k in g.exp_counts:
+			m["item_" + k] = m.get("item_" + k, 0) + g.exp_counts[k]
 	m.outcomes += "W" if g.rang else ("D" if g.dead else "S")   # per seed, for paired comparisons
 	if not g.met:
 		m.met_none += 1
@@ -109,13 +112,57 @@ func _summary() -> Dictionary:
 	return out
 
 
+# ---------------------------------------------------------------- survival items (docs/SURVIVAL_OPTIONS_PROPOSAL.md)
+var last_throw := {}   # night instance id -> turn of the last bottle thrown
+
+
+## Cleaver on a standing thrall right in front; a bottle when an unseen-to-it thrall is close and the
+## smash lands nearer to it than to you. The newcomer only knows a thrall's place when it's lit or the
+## flame gutters (chart rim mark); it still freezes FREEZE of the time. null = no item used this turn.
+func _use_items(g, expert: bool):
+	if not ("cleaver_wear" in g):
+		return null
+	var rng := RandomNumberGenerator.new()
+	rng.seed = g.seed * 977 + g.turn * 13 + 1
+	if g.cleave_target() >= 0:
+		if expert or rng.randf() >= Pilot.FREEZE:
+			return g.cleave()
+		return null
+	if g.bottles <= 0 or g.turn - last_throw.get(g.get_instance_id(), -99) < 4:
+		return null
+	var t = g.throw_target()
+	if t == null or _md(t, g.hunter) < 2:
+		return null
+	var known: Array = []
+	for th in g.thralls:
+		if th.get("gone", false) or th.get("lying", false) or th.get("kind", "thrall") != "thrall":
+			continue
+		if expert or g.fog.get_state(th.pos) == Fog.LIT:
+			known.append(th)
+	if not expert:
+		for p in g.flicker_from():   # the flame gutters: something unseen, that way
+			var i: int = g.thrall_at(p)
+			if i >= 0 and g.thralls[i].get("kind", "thrall") == "thrall":
+				known.append(g.thralls[i])
+	for th in known:
+		var walk: Dictionary = g.room.reachable(th.pos, 6)
+		if walk.get(g.hunter, 99) <= 4 and not g._sees_light(th) and walk.has(t) and walk[t] < _md(t, g.hunter):
+			last_throw[g.get_instance_id()] = g.turn
+			return g.throw_bottle()
+	return null
+
+
 # ---------------------------------------------------------------- newcomer (first_timer_bot.gd loop)
 func _newcomer_night(g) -> void:
 	for _i in CAP_NEWCOMER:
 		if g.over():
 			return
-		var act: String = Pilot.choose(g)
 		var before: int = g.turn
+		var item_ev = _use_items(g, false)
+		if item_ev != null:
+			_count(item_ev)
+			continue
+		var act: String = Pilot.choose(g)
 		var ev: Array = []
 		match act:
 			"forward": ev = g.step_dir(g.facing)
@@ -140,6 +187,10 @@ func _expert_night(g) -> void:
 			return
 		var near: Array = _awake_lit(g)
 		var before: int = g.turn
+		var item_ev = _use_items(g, true)
+		if item_ev != null:
+			_count(item_ev)
+			continue
 		_count(_play_turn(g, near))
 		if not g.over() and g.turn == before:
 			m.illegal += 1
