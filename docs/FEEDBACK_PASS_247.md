@@ -132,6 +132,20 @@ Reading it:
 | deeper | expert | live | 50.7 | 49.3 | 0 | 57 | 79/33, 36 | 13.5/0 | 2/2/14/12/122 | 57 | 22 | 1 | 3 | 3706 | 32/11 |
 | deeper | expert | start75 | 50.7 | 49.3 | 0 | 25 | 87/48, 13 | 23.0/5 | 16/8/31/14/83 | 63 | 23 | 1 | 3 | 3790 | 41/20 |
 
+## Fresh-eyes review fixes (review of `6c4484c`)
+- **Blocker fixed:** oil caches were on the chart but not on the stones: the 3D flask props were built from
+  `room.oil_flasks`, which the caches aren't in. Now built from `game.flasks_left`. `tools/cache_view_check.gd`
+  (night 5): FAIL on `6c4484c`, PASS after.
+- Deeper Night caches hold 10 (`DEEP_CACHE`; a Deeper flask is 8). Deeper re-run: newcomer 18.5% won (same),
+  expert 50.7% (same), oil at the bell 18.5 / 13.5 (rows `live_deepcache10` in the results file).
+- "Too dim" line no longer says "tap READ LETTER" when the lantern is hooded or dry (the button is hidden then).
+- New floor/hand textures import with mipmaps (they shimmered at distance without).
+- Felling counts any second hit on the same thrall, down or up (comment fixed to match; Duff's "second successful strike").
+- Test fix: the felled-body walk-over check now walks onto the body's real tile.
+- **Open for Duff (design, not changed):** turning is now a free way to pass a turn, and a lit turn still lowers
+  dread by 2, while WAIT burns oil. So turning in place is strictly better than WAIT. Options: make WAIT free
+  too, or leave it (stalling still lets the bride and the bell's clock run).
+
 ## Tests
 - `tools/test.sh`: **112 passed, 0 failed** (103 on `cf6145d`; 2 updated for the new rules, 9 new).
 - New tests seen failing on the old values (`TURN_BURNS true, CACHES 0, HOOK 3/2/no fell, old grades`):

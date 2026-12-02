@@ -1600,7 +1600,10 @@ func test_second_hook_hit_fells_a_thrall() -> void:
 	ev = n.hook()
 	check("felled" in ev and th.gone and th.get("felled", false), "the second hit fells it for good")
 	check(n.hook_wear == Night.HOOK_WEAR - 2, "both hits bend the hook")
-	check(n.thrall_at(th.pos) < 0 and n.can_step(Vector2i(2, 1)), "a felled body doesn't block or count")
+	check(n.thrall_at(th.pos) < 0, "a felled body doesn't count")
+	n.step_dir(n.facing)
+	n.step_dir(n.facing)
+	check(n.hunter == th.pos, "you can walk onto a felled body")
 	for i in 8:
 		n.wait()
 	check(not n.dead and th.gone, "it never gets up")

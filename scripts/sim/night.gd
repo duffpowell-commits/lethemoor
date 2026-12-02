@@ -18,6 +18,7 @@ const TURN_BURNS := false       # true = the old rule: a turn in place burns oil
 const OIL_CAP := 100            # the lantern's reservoir: oil past this is lost
 const CACHES := 2               # oil caches dealt into dead ends off the road (dealt nights only)
 const CACHE_OIL := 12           # oil in a cache (a flask is FLASK_OIL)
+const DEEP_CACHE := 10          # on a Deeper Night (a flask there is DEEP_FLASK)
 const DREAD_MAX := 100
 const DREAD_DARK := 4          # per turn hooded or out of oil
 const DREAD_LIT := -2          # per turn with the lantern lit
@@ -61,7 +62,7 @@ const LETTER_POINTS := 5       # grade: each letter read is worth this much oil
 ## The boathook (`K` on the map): swing it at the first thing 1-2 tiles straight ahead.
 ## A hit shoves it back a tile and stuns it for HOOK_STUN turns (it can't move or grab you).
 ## Every hit bends it: after HOOK_WEAR hits it's useless. A swing at nothing costs the turn only.
-## A thrall you've hooked before (it got up) is felled for good by the second hit (HOOK_FELL):
+## The second hit on the same thrall (down or up again) fells it for good (HOOK_FELL):
 ## its body stays down and no longer counts. The bride is only ever knocked back.
 ## (Physical playtest, Dec 2: hooked thralls kept getting up and cornering the player.)
 const HOOK_REACH := 2
@@ -199,7 +200,7 @@ func _deal_caches() -> void:
 		if pool.is_empty():
 			return
 		var q: Vector2i = pool.pop_at(rng.randi_range(0, pool.size() - 1))
-		caches[q] = CACHE_OIL
+		caches[q] = DEEP_CACHE if deep else CACHE_OIL
 		flasks_left.append(q)
 
 

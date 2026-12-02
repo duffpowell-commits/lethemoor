@@ -545,7 +545,7 @@ func _build_world() -> void:
 	glint_tex.fill_to = Vector2(1.0, 0.5)
 	glint_tex.width = 32
 	glint_tex.height = 32
-	for op: Vector2i in room.oil_flasks:
+	for op: Vector2i in game.flasks_left:   # the dealt flasks and the oil caches (Dec 2: room.oil_flasks missed the caches)
 		var flask := _prop_sprite("prop_flask", 0.3)
 		flask.position = _w(op) + Vector3(0.15, 0, 0.1)
 		var glint := Sprite3D.new()
@@ -2670,7 +2670,7 @@ func _refresh_hud() -> void:
 		"blocked_horror": "It stands in your way. You will not walk into it.",
 		"oil": "A flask, still corked. The lantern drinks.",
 		"letter": "A letter, nailed to the post. You read it by the high flame.",
-		"letter_dim": "A letter, nailed to the wall. Tap READ LETTER: it costs no turn.",
+		"letter_dim": "A letter, nailed to the wall. Tap READ LETTER: it costs no turn." if game.can_read() else "A letter, nailed to the wall. Too dark to read: light the lantern.",
 		"rang": "The bell.",
 		"stalker_moved": "Silk drags on stone. Something moved while you weren't looking.",
 		"hook_found": "A boathook, left on the stones. Long enough to keep them off you.",
