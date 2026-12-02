@@ -30,7 +30,7 @@ const CARDS := {
 	"rose": ["THE DEAD GET UP",
 		"Not every body is dead. Some lie still till you've walked past and look away, then rise behind you.\n\nGetting up costs it a turn. Keep bodies in front of you, or give them a wide berth."],
 	"stalker": ["THE BRIDE",
-		"She cannot move while she is lit and you are looking at her. Turn away or let the light fall, and she comes.\n\nShe always finds you again. When the night goes silent, she is close.\n\nYour move: turn to face her and keep her in your light (BRIGHT reaches 4 tiles). Three turns of that and she's gone."],
+		"She cannot move while she is lit and you are looking at her. Turn away or let the light fall, and she comes.\n\nShe always finds you again. When the night goes silent, she is close.\n\nYour move: turn to face her and keep her in your light (BRIGHT reaches 4 tiles). Three turns of that and she's gone. Right at your back? Don't turn: hood the lantern, walk on three steps, then go BRIGHT, turn round and hold her."],
 	"flicker": ["THE FLAME GUTTERS",
 		"A flicker means something you can't see stands within 3 tiles. A red mark on the rim of the chart shows which way it is. Walls don't stop it: it may be in the next corridor."],
 	"letter": ["LETTERS",

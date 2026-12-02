@@ -435,6 +435,44 @@ func test_held_danger_note_dropped_when_no_longer_true() -> void:
 			and Night.STALKER_RECOIL == 3, "the bride's note says what test_held_light_drives_the_bride_off proves")
 
 
+func test_bride_note_advice_works() -> void:
+	# THE BRIDE says: face her and hold her lit three turns; right at your back, don't turn: hood,
+	# walk on three steps, go BRIGHT, turn round and hold her. Play both, early and once she hunts blind.
+	for start_turn in [0, Night.STALKER_WAKES + 1]:
+		# she's lit, in front-ish: turn to face (here already facing) and hold her
+		var g = Night.start("###############\n#.............#\n#.......H.S...#\n#.............#\n###############")
+		g.facing = Vector2i.RIGHT
+		g.turn = start_turn
+		var ev: Array = []
+		var recoiled := false
+		for i in Night.STALKER_RECOIL + 1:
+			ev = g.wait()
+			recoiled = recoiled or "recoiled" in ev
+		check(recoiled and not g.dead, "turn %d: held in your light, she's driven off" % start_turn)
+		# right at your back: turning now is death (the hole the note closes)
+		var t = Night.start("###############\n#.............#\n#.....SH......#\n#.............#\n###############")
+		t.facing = Vector2i.RIGHT
+		t.turn = start_turn
+		t.turn_by(1)
+		check(t.dead, "turn %d: she's at your back and you turn: taken (so the note must not say 'turn' here)" % start_turn)
+		# the note's move: hood, walk on three, BRIGHT, turn round (two turns), hold
+		var b = Night.start("###############\n#.............#\n#.....SH......#\n#.............#\n###############")
+		b.facing = Vector2i.RIGHT
+		b.turn = start_turn
+		b.set_lantern(Fog.Lantern.HOODED)
+		for i in 3:
+			b.step_dir(b.facing)
+		b.set_lantern(Fog.Lantern.BRIGHT)
+		b.turn_by(1)
+		b.turn_by(1)
+		recoiled = false
+		for i in Night.STALKER_RECOIL + 1:
+			ev = b.wait()
+			recoiled = recoiled or "recoiled" in ev
+		check(not b.dead, "turn %d: hood, walk on, BRIGHT, turn round: you live" % start_turn)
+		check(recoiled, "turn %d: and held in the light she's driven off" % start_turn)
+
+
 func test_lunge_note_advice_works() -> void:
 	# IT LUNGED says: in front of you, step back; behind you, walk on; beside you, step either way.
 	# Play each and check you really moved away (a refused step costs nothing, so "not caught" alone proves nothing).
