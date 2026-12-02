@@ -10,7 +10,7 @@ Lethemoor: The Last Lantern. Gothic turn-based survival horror, first-person gri
 
 Pillars: light is life (oil is the clock), every slot matters, the dead don't stay gone.
 
-The live slice is One Night: ring the bell before the oil runs out. Grade is oil left plus 5 per letter read (S 35 / A 29 / B 23 / C 18 / D). Start oil 60. Thralls move every other turn. The Stalker freezes only while lit and in view.
+The live slice is One Night: ring the bell before the oil runs out. Grade is oil left plus 5 per letter read (S 35 / A 29 / B 23 / C 18 / D; the Dec 2 pass under review makes it S 46 / A 40 / B 32 / C 26). Start oil 60. Thralls move every other turn. The Stalker freezes only while lit and in view.
 
 ## Live
 
@@ -23,6 +23,8 @@ The live slice is One Night: ring the bell before the oil runs out. Grade is oil
 Nov 24: Eyes (`docs/EYES.md`). A cloud session can play the night itself (tap, step, read the HUD, screenshot) before calling work done.
 
 ## Current state
+
+- **Dec 2, review pending (not merged, not live):** physical-feedback pass on build 247, PR from `claude/lethemoor-feedback-pass-qq5n4r`. Turning is free of oil, oil caches in dead ends, hook fells a thrall on the second hit (6 hits, 4-turn knockdown), READ LETTER button, grade thresholds S 46 / A 40 / B 32 / C 26, textured quay planks + floor normal maps, matched hands, thrall look preview. Evidence and Duff's phone checklist: `docs/FEEDBACK_PASS_247.md`.
 
 - **Build 217 candidate (Dec 1): PR #85, draft, not merged, not published.** #84 harbor readability unchanged, plus: exact build stamp on the title, title REPORT A BUG → quiet link (still in Pause), faint nail gleam on unread letters at NORMAL, OIL SLICK note now shows when the boathook reveals POUR (demonstrated defect). No sim/save/signing/URL/art/audio change; 94 tests; bots identical to baseline; full `ART PASS`; Chromium + WebKit touch/save pass. Evidence: `docs/ACCEPTANCE_217.md`. Owed before merge: an outside first-night playtest on the exact head, fresh-eyes PASS, green CI.
 - **Readability preview (Nov 30, not integrated):** recovered on isolated `preview/harbor-readability` from main `c1811d0`. Real HIGH/LOW desktop Compatibility renders at 540×960, 360×640 and 960×540; 92 rule tests and 500-night parity. See [preview verification](docs/HARBOR_READABILITY_PREVIEW.md) for gallery, limits and remaining gates. Build 216 remains live.
