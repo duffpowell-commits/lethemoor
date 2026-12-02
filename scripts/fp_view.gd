@@ -196,7 +196,7 @@ var guide_sheet: Control
 var card_ok: Button
 var last_card_turn := -99           # the turn the last field note was put away (notes are spaced out)
 const CARD_GAP := 3                 # turns between two calm field notes; danger notes don't wait
-const CARD_URGENT := ["stalker", "rose", "torn", "down", "lunge", "behind", "horror", "panic", "flicker"]
+const CARD_URGENT := Lessons.URGENT   # danger notes: never wait out the calm gap (one list, in lessons.gd)
 var card_nudge: Label               # "Tap GOT IT to go on": shows when a tap lands off the note
 var turn_events: Array = []        # every event of the last turn (field notes check them all)
 var title_begin: Button
@@ -226,7 +226,7 @@ var map_big := false               # tap the chart: it grows so you can read it,
 const MAP_BIG := 1.75
 var chalk_cue: Label               # first nights: what the chalk in your light says, in words
 var walked := {}                   # tiles you've stood on tonight (view memory only, never saved): their chalk stays on the chart
-var pending_note := ""             # a danger note held back because one already showed this turn; it comes next turn
+var pending_notes: Array = []      # danger notes held back because one already showed this turn; they come on later turns
 var map_rot := 0.0                  # the chart turns so what's ahead is up (unless NORTH UP)
 var map_north_up := true            # north up by default: a turning chart made dead ends read as ways out
 var end_screen: Control
@@ -3020,28 +3020,25 @@ func _teach(event: String = "") -> void:
 	# every event of the last turn gets a chance, not just the headline (panic + out_of_oil
 	# on one turn used to drop the panic card)
 	# danger notes first, looked for on their own: a calm note that stays due (HOOK, OIL SLICK while
-	# the hook is in hand) must never stand in front of one and make it wait out the gap
-	var calm_hidden := seen.duplicate()
-	for k: String in Lessons.ORDER:
-		if not k in CARD_URGENT:
-			calm_hidden[k] = true
-	# one note a turn, danger included: they used to chain (BEHIND YOU, THRALLS, IT LUNGED) mid-lunge
-	# (Blitzo, a65db38). A danger note that has to wait is held and shown next turn, even if its event has passed.
+	# the hook is in hand) must never stand in front of one and make it wait out the gap.
+	# One card a turn, danger included (they chained mid-lunge, Blitzo a65db38), and it is always the
+	# most pressing one due (Lessons.URGENT: IT LUNGED before BEHIND YOU before THRALLS). One held from
+	# an earlier turn only wins if nothing more pressing is due now; the HUD and sound cues never wait.
 	var one_a_turn: bool = not capture_mode and last_card_turn == game.turn
-	if pending_note != "" and not seen.has(pending_note) and not one_a_turn:
-		var held := pending_note
-		pending_note = ""
-		_show_card(held)
+	var urgent_now: Array = Lessons.urgent_due(game, seen, [event] + turn_events)
+	for held: String in pending_notes:
+		if not seen.has(held) and not held in urgent_now:
+			urgent_now.append(held)
+	if one_a_turn:
+		for id: String in urgent_now:   # hold them all; each comes on its own later turn, most pressing first
+			if not id in pending_notes:
+				pending_notes.append(id)
 		return
-	for ev in [event] + turn_events:
-		var urgent: String = Lessons.due(game, calm_hidden, ev)
-		if urgent != "":
-			if one_a_turn:
-				if pending_note == "":
-					pending_note = urgent
-				return
-			_show_card(urgent)
-			return
+	var top: String = Lessons.most_urgent(urgent_now)
+	if top != "":
+		pending_notes.erase(top)
+		_show_card(top)
+		return
 	if one_a_turn:
 		return
 	var id := ""

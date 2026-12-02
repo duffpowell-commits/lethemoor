@@ -400,6 +400,20 @@ func test_start_facing_open_corridor() -> void:
 	check(g.facing == Vector2i.RIGHT, "one_night starts looking down the long corridor east")
 
 
+func test_danger_notes_most_pressing_first() -> void:
+	# one field note a turn (the view), so when several danger notes are due the most pressing wins
+	check(Lessons.most_urgent(["horror", "behind", "lunge"]) == "lunge", "IT LUNGED beats BEHIND YOU and THRALLS")
+	check(Lessons.most_urgent(["horror", "behind"]) == "behind", "BEHIND YOU beats THRALLS")
+	check(Lessons.most_urgent(["flicker", "horror"]) == "horror", "THRALLS beats THE FLAME GUTTERS")
+	check(Lessons.most_urgent(["hook", "oil"]) == "", "calm notes are never picked as danger notes")
+	for id: String in Lessons.URGENT:
+		check(Lessons.CARDS.has(id) and id in Lessons.ORDER, "danger note %s is a real card" % id)
+	var g = Night.start("#####\n#H..#\n#####")
+	var seen := {"goal": true}
+	check(Lessons.urgent_due(g, seen, ["lunge"]).front() == "lunge", "a lunge this turn: IT LUNGED is first in line")
+	check(not "lunge" in Lessons.urgent_due(g, {"goal": true, "lunge": true}, ["lunge"]), "a seen note is never due again")
+
+
 func test_lessons_teach_in_order() -> void:
 	var Lessons = load("res://scripts/lessons.gd")
 	var g = Night.start(FileAccess.get_file_as_string("res://rooms/one_night.txt"))

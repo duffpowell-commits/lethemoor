@@ -54,6 +54,32 @@ const CARDS := {
 const GRADE_LINE := "Grade = oil left + 5 per letter read.\nS 35+  ·  A 29+  ·  B 23+  ·  C 18+  ·  D"
 
 
+## The danger notes, most pressing first: when several are due on one turn only one is shown
+## (one card a turn, so they don't chain mid-lunge), and it must be the one that matters now.
+const URGENT := ["lunge", "torn", "stalker", "behind", "rose", "horror", "panic", "flicker", "down"]
+
+
+## Every danger note due now and not seen, most pressing first (URGENT order).
+static func urgent_due(game, seen: Dictionary, events: Array) -> Array:
+	var out: Array = []
+	for id: String in URGENT:
+		if seen.has(id):
+			continue
+		for ev in events:
+			if _now(id, game, ev):
+				out.append(id)
+				break
+	return out
+
+
+## The most pressing of `ids` (danger notes), or "" if none.
+static func most_urgent(ids: Array) -> String:
+	for id: String in URGENT:
+		if id in ids:
+			return id
+	return ""
+
+
 ## The next card to show, or "" if none is due. `event` is the turn's headline event.
 static func due(game, seen: Dictionary, event: String = "") -> String:
 	for id: String in ORDER:
