@@ -26,8 +26,8 @@ const HOOK_ELBOW := Vector3(-0.6, -0.15, 0.8)      # left forearm: level, back a
 const HOOK_FACE := Vector3(0.6, 0.0, 0.8)          # the side the hook's curl opens toward (model +Z)
 const HOOK_SCALE := 0.12
 const GLOVE_WARM := Color("#ffb070")               # lantern-warm light the leather gives back
-const GLOVE_GLOW := 0.1                            # how much: enough to read the fist, not to glow
-const GLOVE_RIM := 0.3                             # rim light on the edges, so the fist has an outline
+const GLOVE_GLOW := 0.07                            # how much: enough to read the fist, not to glow
+const GLOVE_RIM := 0.19                             # rim light on the edges, so the fist has an outline
 const GLOVE_RIM_TINT := 0.85                       # the rim takes the leather colour, not white
 
 
