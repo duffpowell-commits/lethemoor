@@ -45,7 +45,7 @@ Tick each line when it's built, tested and in the branch.
       (Blind first-timer review cancelled by Duff for this round.)
 
 ## How to build, test and review (cloud sandbox)
-1. Godot 4.7.2-stable Linux at `/usr/local/bin/godot`; fresh clone: `godot --headless --path . --import`.
+1. Godot 4.8-stable Linux at `/usr/local/bin/godot`; fresh clone: `godot --headless --path . --import`.
 2. `git config core.hooksPath .githooks` once per clone. `git fetch` before starting and pushing.
 3. Tests: `tools/test.sh` (must print `TESTS PASS`; it records the tree the push guard checks).
    Commit, then push in a separate command.
