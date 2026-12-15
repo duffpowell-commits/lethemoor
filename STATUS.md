@@ -6,7 +6,7 @@ Read this first. Update it last. Long record: `docs/HANDOFF_LOG.md`. **Any AI pi
 
 ## The game
 
-Lethemoor: The Last Lantern. Gothic turn-based survival horror, first-person grid crawler, for Android phones (portrait) and a web build for iPhone testers. Godot 4.7.2 (4.7.x only), GDScript only, Compatibility renderer. Owner: Duff.
+Lethemoor: The Last Lantern. Gothic turn-based survival horror, first-person grid crawler, for Android phones (portrait) and a web build for iPhone testers. Godot 4.8 (4.8.x only), GDScript only, Compatibility renderer. Owner: Duff.
 
 Pillars: light is life (oil is the clock), every slot matters, the dead don't stay gone.
 
