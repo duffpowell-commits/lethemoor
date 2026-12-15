@@ -43,16 +43,14 @@ jobs:
         run: |
           set -eo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null
-          mkdir /tmp/baseline
-          git archive HEAD -- . ':!signing' | tar -x -C /tmp/baseline
-          sed -i 's/"4.8"/"4.7"/' /tmp/baseline/project.godot
-          curl -fsSL -o /tmp/base.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
-          unzip -q /tmp/base.zip -d /tmp
-          /tmp/Godot_v4.7.2-stable_linux.x86_64 --headless --path /tmp/baseline --import >/tmp/import.log
-          timeout 150 xvfb-run -a /tmp/Godot_v4.7.2-stable_linux.x86_64 --path /tmp/baseline --rendering-driver opengl3 --quit-after 480 --verbose > /tmp/base.log 2>&1
-          grep -E 'Godot Engine|ERROR:|WARNING:|Leaked instance|Resource still in use|fp_room.tscn' /tmp/base.log
-          timeout 150 xvfb-run -a godot --path . --rendering-driver opengl3 --quit-after 480 --verbose > /tmp/boot.log 2>&1
-          grep -E 'Godot Engine|ERROR:|WARNING:|Leaked instance|Resource still in use|fp_room.tscn' /tmp/boot.log
+          timeout 150 xvfb-run -a godot --path . --rendering-driver opengl3 --audio-driver Dummy \
+            --quit-after 480 --verbose 2>&1 | tee /tmp/boot.log
+          grep -Fq 'Loading resource: res://scenes/fp_room.tscn' /tmp/boot.log
+          # 4.7.2 also retains these two audio loops and their packet sequences on forced exit.
+          if grep -E 'SCRIPT ERROR:|^ERROR:|^Resource still in use:' /tmp/boot.log | \
+            grep -Ev '^ERROR: 4 resources still in use at exit\.$|^Resource still in use: res://assets/audio/(amb_moor|flame_loop)\.ogg[: ]'; then
+            exit 1
+          fi
       - name: Parse every script
         # A parse error makes a scene hang instead of failing, so check them all.
         run: |
