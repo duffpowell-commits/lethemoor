@@ -22,12 +22,15 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  GODOT_VERSION: 4.7.2-stable
+  GODOT_VERSION: 4.8-stable
 
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Keep the editor from auto-generating a debug keystore during test imports.
+      JAVA_HOME: /nonexistent
     steps:
       - uses: actions/checkout@v4
       - name: Install Godot
@@ -36,6 +39,11 @@ jobs:
           unzip -q godot.zip && sudo mv Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
       - name: Import
         run: godot --headless --path . --import || true
+      - name: Smoke test the configured main scene
+        run: |
+          set -o pipefail
+          timeout 120 godot --headless --path . --quit-after 480 2>&1 | tee boot.log
+          if grep -E 'SCRIPT ERROR:|^ERROR:' boot.log; then exit 1; fi
       - name: Parse every script
         # A parse error makes a scene hang instead of failing, so check them all.
         run: |
@@ -85,8 +93,7 @@ jobs:
         # Every APK must be signed with the SAME key or Android refuses to update the installed
         # app (the in-app updater depends on it). The key is committed ENCRYPTED in
         # signing/lethemoor.keystore.enc (alias androiddebugkey, store/key password android);
-        # the LM_KEYSTORE_PASS repo secret unlocks it. Without the secret (forks) a throwaway
-        # key is made: that APK installs fresh but can't update an installed one.
+        # The LM_KEYSTORE_PASS repo secret unlocks it. Never generate a replacement.
         env:
           LM_KEYSTORE_PASS: ${{ secrets.LM_KEYSTORE_PASS }}
         run: |
@@ -99,12 +106,11 @@ jobs:
             keytool -list -keystore debug.keystore -storepass android | grep -i "SHA-256"
             echo "Signing with the fixed key"
           else
-            echo "::warning::LM_KEYSTORE_PASS not set: throwaway signing key, this APK can't update an installed one"
-            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey \
-              -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "::error::LM_KEYSTORE_PASS is required to sign with the existing key"
+            exit 1
           fi
           mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.7.tres <<TRES
+          cat > ~/.config/godot/editor_settings-4.8.tres <<TRES
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$ANDROID_HOME"
@@ -113,7 +119,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           TRES
-          cp ~/.config/godot/editor_settings-4.7.tres ~/.config/godot/editor_settings-4.tres
+          cp ~/.config/godot/editor_settings-4.8.tres ~/.config/godot/editor_settings-4.tres
       - name: Import
         run: godot --headless --path . --import || true
       - name: Export web
