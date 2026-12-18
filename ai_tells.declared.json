@@ -1,0 +1,13 @@
+{
+  "_doc": "AI-tell declarations (godot-game-starter docs/AI_TELLS.md). A declared motif is still counted and printed as DECLARED on every census run; it just doesn't flag.",
+  "motifs": {
+    "light_props": {
+      "source": "docs/design/first_person_design.md",
+      "pillar": "Light is life: the carried lantern is the oil clock (CLAUDE.md, STATUS.md pillars). Levels place one lamp each.",
+      "decided": "Duff, 2026-12-18, relayed by Torque: lantern declared as design, nothing cut"
+    }
+  },
+  "levels": [
+    {"glob": "rooms/*.txt", "legend": {"L": "light_props"}}
+  ]
+}
