@@ -440,7 +440,9 @@ func _street_line() -> String:
 	if game.act == StreetNight.Act.GATHERED and game.in_view(StreetNight.MOUTH) and game.facing == Vector2i.RIGHT:
 		return "There is nobody under the lamp. They are standing in the way out."
 	if game.bride >= 0 and not game.thralls[game.bride].gone and game.watched(game.thralls[game.bride]):
-		return "You never saw her move. Don't look away." if "stalker_moved" in turn_events else "She is perfectly still. Don't look away."
+		if game.act == StreetNight.Act.GATHERED and game.hunter.x >= StreetNight.LANE.y - 1:
+			return "Wet breath, close behind you. Don't look away."
+		return ["You never saw her move. Don't look away.", "Keep your light on her.", "She is nearer than she was."][game.turn % 3] if "stalker_moved" in turn_events else "She is perfectly still. Don't look away."
 	if "stalker_moved" in turn_events:
 		return SAID.stalker_moved
 	if "feet" in turn_events:
