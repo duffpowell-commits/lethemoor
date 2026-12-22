@@ -1,0 +1,63 @@
+extends Control
+## The first screen of The Same Street Twice. One button.
+const UI = preload("res://scripts/ui_style.gd")
+const Run = preload("res://scripts/street/street_run.gd")
+var begin: Button
+
+
+func _ready() -> void:
+	Run.reset()
+	theme = UI.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = UI.INK
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var art := TextureRect.new()
+	art.texture = load("res://assets/art/title_keyart.png")
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.modulate = Color(0.55, 0.53, 0.56)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(art)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.custom_minimum_size.x = 480
+	box.add_theme_constant_override("separation", 14)
+	add_child(box)
+	for part in [["LETHEMOOR", 54, UI.AMBER, UI.head()], ["THE SAME STREET TWICE", 22, UI.TEXT, UI.head()],
+			["Two nights on one street. About twenty minutes.\nBest in the dark, with the sound on.", 21, UI.DIM, UI.italic()]]:
+		var l := Label.new()
+		l.text = part[0]
+		l.add_theme_font_size_override("font_size", part[1])
+		l.add_theme_color_override("font_color", part[2])
+		l.add_theme_font_override("font", part[3])
+		l.add_theme_constant_override("outline_size", 10)
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		box.add_child(l)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 120
+	box.add_child(gap)
+	begin = Button.new()
+	begin.text = "BEGIN"
+	begin.focus_mode = Control.FOCUS_NONE
+	begin.custom_minimum_size = Vector2(340, 78)
+	begin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	begin.add_theme_font_size_override("font_size", 24)
+	UI.lit(begin)
+	begin.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/street.tscn"))
+	box.add_child(begin)
+	var foot := Label.new()
+	foot.text = "TEST PIECE · %s" % Run.build()
+	foot.add_theme_font_size_override("font_size", 13)
+	foot.add_theme_color_override("font_color", UI.DIM)
+	foot.add_theme_font_override("font", UI.head())
+	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	foot.offset_top = -44
+	add_child(foot)
+	await get_tree().process_frame
+	box.position = (get_viewport_rect().size - box.size) / 2.0
