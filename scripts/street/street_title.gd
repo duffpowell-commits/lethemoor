@@ -66,7 +66,7 @@ func _ready() -> void:
 
 
 func _go() -> void:
-	get_tree().change_scene_to_file("res://scenes/street.tscn")
+	get_tree().change_scene_to_file(Run.next_scene())
 
 
 func _button(words: String, main: bool, cb: Callable) -> Button:

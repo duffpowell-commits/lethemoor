@@ -41,6 +41,7 @@ func _ready() -> void:
 	title_done = true
 	if Run.mark.get("chapter", 0) != Run.chapter:
 		Run.mark = {}
+	Run.dawn = false
 	game = StreetNight.begin(Run.chapter, "", Run.mark)
 	room = game.room
 	fog = game.fog
@@ -637,8 +638,10 @@ func _swing_bell() -> void:
 func _show_end() -> void:
 	if game.rang:
 		Run.mark = {}
+		Run.dawn = true          # kept from the moment it rings: closing the app now costs nothing
 		Run.coin = game.coin
 		Run.offered = Run.offered or game.fare_offered
+		Run.save()
 		await _grey_sky()
 		get_tree().change_scene_to_file(DAWN)
 		return

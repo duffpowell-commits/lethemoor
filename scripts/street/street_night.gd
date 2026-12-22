@@ -147,10 +147,10 @@ func read_letter() -> bool:
 ## Turning round is one turn here, not two: it's how you look behind you, and stopping halfway at
 ## every sound left you staring at a wall. (fp_view asks for two quarter turns; the second is nothing.)
 func turn_by(side: int) -> Array:
+	if over() or (about and turned):
+		return []
 	_free = chapter == 1
 	if about:
-		if turned:
-			return []
 		turned = true
 		facing = -facing
 		facing = Vector2i(facing.y, -facing.x)      # super turns the last quarter
@@ -159,13 +159,11 @@ func turn_by(side: int) -> Array:
 
 
 func _end_turn(events: Array) -> Array:
-	var before := oil
-	var cost: int = Fog.OIL_COST[effective()]
 	var lit := open_light()
-	var out: Array = super._end_turn(events)
-	if (_free or in_lamplight()) and not dead:
-		oil += mini(cost, before)
+	if _free or in_lamplight():
+		oil += Fog.OIL_COST[effective()]      # paid back before it burns: the last drop never goes out for a moment
 	_free = false
+	var out: Array = super._end_turn(events)
 	if over():
 		return out
 	if chapter == 4 and not lit:
@@ -184,6 +182,22 @@ func awake_positions() -> Array:
 		if not th.gone and not th.lying and not th.waits:
 			out.append(th.pos)
 	return out
+
+
+## Set aside for a rule or not, a body still fills its tile: nobody walks onto another.
+func live_positions(except: int = -1) -> Array:
+	var out: Array = super.live_positions(except)
+	for i in thralls.size():
+		if i != except and thralls[i].get("aside", false):
+			out.append(thralls[i].pos)
+	return out
+
+
+func thrall_at(p: Vector2i) -> int:
+	for i in thralls.size():
+		if thralls[i].pos == p and thralls[i].get("aside", false):
+			return i
+	return super.thrall_at(p)
 
 
 func _aside(on: bool) -> void:   # hide the waiting and the gathered from the ordinary rules for a moment
@@ -353,6 +367,8 @@ func _direct(events: Array) -> void:
 				var at := Vector2i(hunter.x - BRIDE_BACK, LANE_Y)
 				if in_view(at) and open_light():
 					return   # never step out of thin air while you watch
+				if thrall_at(at) >= 0:
+					return   # somebody that woke is standing there: she waits a step
 				thralls[bride].pos = at
 				thralls[bride].gone = false
 				act = Act.LANE
@@ -363,7 +379,7 @@ func _direct(events: Array) -> void:
 				if not thralls[bride].gone:       # you ran for the lamp and made it: she stops at the edge of it
 					thralls[bride].gone = true
 					events.append("silk_stops")
-			elif facing != Vector2i.RIGHT and open_light() and hunter.x >= LANE.x + 2 and hunter.x <= LANE.y:
+			elif facing == Vector2i.LEFT and hunter.y == LANE_Y and open_light() and hunter.x >= LANE.x + 2 and hunter.x <= LANE.y:
 				_gather()
 		Act.FARE:
 			lit_turns = lit_turns + 1 if open_light() else 0
@@ -393,7 +409,7 @@ func _gather() -> void:
 func _offer() -> void:
 	act = Act.FARE
 	fare_offered = true
-	lit_turns = 0
+	lit_turns = -1               # the turn the hand opens isn't one of theirs
 	thralls[bride].gone = true   # she won't come where they are
 
 

@@ -76,6 +76,7 @@ var filled := false
 func _ready() -> void:
 	_room()
 	_hud()
+	Run.dawn = true
 	Run.save()
 	if Run.chapter == 1:
 		lines = AFTER_ONE
