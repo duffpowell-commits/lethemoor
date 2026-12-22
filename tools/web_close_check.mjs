@@ -62,8 +62,10 @@ class Browser {
 	}
 
 	async open() {
+		const t = Date.now();
 		await this.start(home);
 		await this.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title", 100);
+		console.log(`  (title up after ${Math.round((Date.now() - t) / 1000)} s)`);
 	}
 
 	note(line) { this.heard.push(String(line).slice(0, 300)); if (this.heard.length > 40) this.heard.splice(20, 1); }
@@ -73,6 +75,8 @@ class Browser {
 		try { console.log("  page: " + await this.js(`JSON.stringify({ready: document.readyState, visible: document.visibilityState, url: location.href,
 			text: document.body.innerText.slice(0, 300), canvas: [...document.querySelectorAll('canvas')].map(c => [c.width, c.height]), shown: window.lmShown ?? null})`)); } catch (e) { console.log("  page: " + e.message); }
 		for (const l of this.heard) console.log("  | " + l);
+		// the picture itself, small: paste the line into a browser's address bar
+		try { console.log("  data:image/jpeg;base64," + (await this.send("Page.captureScreenshot", { format: "jpeg", quality: 35, clip: { x: 0, y: 0, width: W, height: H, scale: 0.5 } })).data); } catch (e) { console.log("  no picture: " + e.message); }
 	}
 
 	send(method, params = {}) {

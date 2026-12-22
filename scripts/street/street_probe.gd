@@ -4,15 +4,19 @@ extends Node
 ## bell, or at the end of the last dawn (window.lmGo). The step, the taps and the saves are the game's own.
 
 const Run = preload("res://scripts/street/street_run.gd")
+const STILL := 3    # frames
 
 var said := ""
 var going := false
+var still := {}     # a button's words -> [where it was last frame, frames it has stayed there]
 
 
 static func attach(tree: SceneTree) -> void:
 	if not OS.has_feature("web") or tree.root.has_node("StreetProbe"):
 		return
-	if JavaScriptBridge.eval("new URLSearchParams(location.search).get('probe') === '1'", true) != true:
+	# eval hands a JavaScript true back as the number 1, and "1 != true" is an error that stops a release build's
+	# script without a word, so only ask whether it is truthy
+	if not JavaScriptBridge.eval("new URLSearchParams(location.search).get('probe') === '1'", true):
 		return
 	var p = load("res://scripts/street/street_probe.gd").new()
 	p.name = "StreetProbe"
@@ -30,7 +34,7 @@ func _process(_delta: float) -> void:
 			go(where)
 
 
-## What the player can see right now.
+## What the player can see right now. Called once a frame.
 func look() -> Dictionary:
 	var s := get_tree().current_scene
 	if s == null or going:
@@ -44,10 +48,17 @@ func look() -> Dictionary:
 		d.words = s.words.text
 		d.can_tap = s.can_tap
 	var whole := get_viewport().get_visible_rect().size
+	var seen := {}
 	for b: Button in s.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and not b.disabled:
 			var c: Vector2 = b.get_global_transform_with_canvas() * (b.size / 2.0) / whole
-			d.buttons[b.text] = [c.x, c.y]
+			# a new button is still being put in its place: name it once it has stopped, or a tap lands on another
+			var before = still.get(b.text)
+			var n: int = before[1] + 1 if before != null and c.is_equal_approx(before[0]) else 0
+			seen[b.text] = [c, n]
+			if n >= STILL:
+				d.buttons[b.text] = [c.x, c.y]
+	still = seen
 	return d
 
 
