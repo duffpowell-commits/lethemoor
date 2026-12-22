@@ -1,6 +1,6 @@
 extends RefCounted
 ## What carries from one scene to the next in The Same Street Twice, and what the last card sends.
-## Lives in memory only: closing the app starts the piece again.
+## Kept on the phone too, so a call or a closed app doesn't cost you the first night.
 
 static var chapter := 1
 static var mark := {}               # halfway through this night (street_night.gd mark_state)
@@ -25,6 +25,47 @@ static func reset() -> void:
 	scarier = ""
 	fun = 0
 	again = ""
+
+
+const FILE := "user://street.cfg"
+const KEPT := ["chapter", "mark", "coin", "offered", "falls", "turns", "secs"]
+
+
+static func save() -> void:
+	var c := ConfigFile.new()
+	var now := {chapter = chapter, mark = mark, coin = coin, offered = offered, falls = falls, turns = turns, secs = secs}
+	for k in KEPT:
+		c.set_value("run", k, now[k])
+	c.save(FILE)
+
+
+## True if there is a walk to go back to: past the first night, or past its halfway mark.
+static func restore() -> bool:
+	var c := ConfigFile.new()
+	if c.load(FILE) != OK:
+		return false
+	var ch = c.get_value("run", "chapter", 1)
+	var mk = c.get_value("run", "mark", {})
+	if not ch in [1, 4] or not mk is Dictionary or (ch == 1 and mk.is_empty()):
+		return false
+	for k in ["pos", "facing", "oil", "hook", "letters"]:
+		if not mk.is_empty() and not mk.has(k):
+			return false
+	chapter = ch
+	mark = mk
+	coin = c.get_value("run", "coin", false) == true
+	offered = c.get_value("run", "offered", false) == true
+	for pair in [["falls", falls], ["turns", turns], ["secs", secs]]:
+		var got = c.get_value("run", pair[0], {})
+		if got is Dictionary and got.has(1) and got.has(4):
+			pair[1][1] = got[1]
+			pair[1][4] = got[4]
+	return true
+
+
+static func forget() -> void:
+	if FileAccess.file_exists(FILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 
 
 static func build() -> String:

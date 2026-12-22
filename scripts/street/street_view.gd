@@ -7,6 +7,8 @@ const StreetNight = preload("res://scripts/street/street_night.gd")
 const Pages = preload("res://scripts/street/street_pages.gd")
 const Run = preload("res://scripts/street/street_run.gd")
 const Reach = preload("res://scripts/street/reach_arm.gd")
+const SmallHead = preload("res://scripts/street/small_head.gd")
+const TITLE := "res://scenes/street_title.tscn"
 const DAWN := "res://scenes/street_dawn.tscn"
 
 const SHAPE_FAR := 6.5          # tiles: a standing body in front of you shows as a shape from here
@@ -55,6 +57,7 @@ func _ready() -> void:
 	Sound.hook_night()
 	_refresh()
 	began = Time.get_ticks_msec() / 1000.0
+	Run.save()
 	_fade_in("NIGHT ONE" if Run.chapter == 1 else "NIGHT FOUR")
 
 
@@ -82,10 +85,7 @@ func _dress_street() -> void:
 		var body: Node3D = thrall_rigs[i]
 		if game.thralls[i].kind == "thrall":
 			RigHorror.dread(body)
-			var veil := body.find_child("Veil", true, false) as MeshInstance3D
-			if veil:                 # against the haze the hole can be the size of a head
-				veil.mesh.radius *= 0.78
-				veil.mesh.height *= 0.86
+			_soften_head(body)
 			_add_haze(i)
 	shape_light = _lamp_light(COLD, 2.6, 4.2)
 	bell_light = _lamp_light(WARM, 2.6, 3.2)
@@ -116,6 +116,24 @@ func _dress_street() -> void:
 		fire.position = top
 		add_child(fire)
 		lamp_glow[p] = [l, fire]
+
+
+## The hole where a head should be: soft at the rim (a hard black egg reads as a helmet up close), and
+## the skull inside drawn in small so it never shows past the edge when the body turns.
+func _soften_head(body: Node3D) -> void:
+	var veil := body.find_child("Veil", true, false) as MeshInstance3D
+	if veil == null:
+		return
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tALBEDO = vec3(0.0);\n\tALPHA = smoothstep(0.05, 0.85, dot(normalize(NORMAL), normalize(VIEW)));\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	veil.material_override = m
+	veil.mesh.radius *= 0.8
+	veil.mesh.height *= 0.86
+	veil.mesh.radial_segments = 20
+	veil.mesh.rings = 12
+	body.skeleton.add_child(SmallHead.new())
 
 
 ## A breath of cold haze behind each of them. Their heads are a hole in the night, so against a black
@@ -159,7 +177,7 @@ func _draw_map() -> void:
 func _drift_haze(delta: float) -> void:
 	for i: int in haze:
 		var th: Dictionary = game.thralls[i]
-		var on: bool = thrall_nodes[i].visible and not th.gone and not th.lying and not th.get("waits", false)
+		var on: bool = thrall_nodes[i].visible and not th.gone and not th.lying and (ending or not th.get("waits", false))
 		var sp: Sprite3D = haze[i]
 		var want: float = (0.42 if shapes.has(i) else 0.24) if on else 0.0
 		sp.modulate.a = move_toward(sp.modulate.a if sp.visible else 0.0, want, delta * 1.2)
@@ -242,8 +260,11 @@ func _show_street(p: Vector2i, r: int) -> void:
 func _drive_rig(i: int, rig: Node3D, th: Dictionary, delta := 0.0) -> void:
 	if th.get("waits", false):
 		rig.set_state("idle", 0.35)
-		var s := _post_side(th.pos) if not ending else Vector3(0, 0, -1)
-		rig.rotation.y = atan2(s.x, s.z)
+		if ending:
+			_face_cam(i, rig)
+		else:
+			var s := _post_side(th.pos)
+			rig.rotation.y = atan2(s.x, s.z)
 		thrall_nodes[i].set_meta("last_pos", thrall_nodes[i].position)
 		return
 	if th.get("gathered", false):
@@ -256,10 +277,33 @@ func _drive_rig(i: int, rig: Node3D, th: Dictionary, delta := 0.0) -> void:
 				coin_node.visible = reach.amount > 0.5 and not game.coin
 		return
 	if reach and reach.actor == rig and reach.amount > 0.0:
+		rig.player.speed_scale = 1.0
 		reach.amount = move_toward(reach.amount, 0.0, delta)
 		if coin_node:
 			coin_node.visible = false
 	super._drive_rig(i, rig, th, delta)
+
+
+## The idle clip sways right round to one side. Hold it near the moment its shoulders are square to you.
+func _square_up(rig: Node3D) -> void:
+	var sk: Skeleton3D = rig.skeleton
+	var a := sk.find_bone("LeftArm")
+	var b := sk.find_bone("RightArm")
+	var span: float = rig.player.current_animation_length
+	if a < 0 or b < 0 or span <= 0.0:
+		return
+	_face_cam(thrall_rigs.find_key(rig), rig)
+	var best := 0.0
+	var best_t := 0.0
+	for k in 16:
+		rig.player.seek(span * k / 16.0, true)
+		var across: Vector3 = sk.global_basis * (sk.get_bone_global_pose(a).origin - sk.get_bone_global_pose(b).origin)
+		var square := absf(across.normalized().dot(cam.global_basis.x))
+		if square > best:
+			best = square
+			best_t = span * k / 16.0
+	rig.player.seek(best_t, true)
+	rig.player.speed_scale = 0.04
 
 
 ## The nearest of them holds something out.
@@ -274,17 +318,14 @@ func _open_hand() -> void:
 	var rig: Node3D = thrall_rigs[best]
 	reach = Reach.new()
 	reach.actor = rig
+	_square_up(rig)
 	rig.skeleton.add_child(reach)
-	var hold := BoneAttachment3D.new()
-	hold.bone_name = "RightHand"
-	rig.skeleton.add_child(hold)
 	coin_node = Node3D.new()
 	add_child(coin_node)
-	coin_node.set_meta("hold", hold)
 	var disc := MeshInstance3D.new()
 	var cy := CylinderMesh.new()
-	cy.top_radius = 0.042
-	cy.bottom_radius = 0.042
+	cy.top_radius = 0.027
+	cy.bottom_radius = 0.027
 	cy.height = 0.009
 	cy.radial_segments = 16
 	disc.mesh = cy
@@ -303,9 +344,10 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	_drift_haze(delta)
 	if coin_node and coin_node.visible:
-		var hold: Node3D = coin_node.get_meta("hold")
-		coin_node.global_position = hold.global_position + (cam.global_position - hold.global_position).normalized() * 0.09 + Vector3(0, 0.05, 0)
-		coin_node.rotation = Vector3(0.7, t * 0.4, 0)
+		var wrist: Vector3 = reach.wrist
+		var up := (Vector3.UP + (cam.global_position - wrist).normalized() * 0.9).normalized()
+		coin_node.global_position = wrist + (wrist - reach.elbow).normalized() * 0.075 + up * 0.035
+		coin_node.global_basis = Basis(Quaternion(Vector3.UP, up))
 	for p: Vector2i in lamp_glow:
 		var l: OmniLight3D = lamp_glow[p][0]
 		l.light_energy = 2.4 + 0.18 * sin(t * 6.1 + p.x) + 0.1 * sin(t * 13.7 + p.y)
@@ -499,8 +541,32 @@ func _close_page() -> void:
 	_refresh()
 
 
+## Nothing is explained by a card. This is where fp_view asks, once per turn and before a held finger
+## walks on, so the street's own moments happen here: walking fast can't skip one.
+const BEATS := ["glimpse", "silk", "the_fare", "between_them", "feet", "they_close", "waiter_wakes", "waiter_lifts"]
+var beat_turn := -1
+var gathered_shown := false
+
+
 func _teach(_event: String = "") -> void:
-	pass          # nothing is explained by a card
+	if game.over() or game.turn == beat_turn:
+		return
+	beat_turn = game.turn
+	if turn_events.any(func(e): return e in BEATS):
+		hold_kind = ""
+		queued = ""
+	if "mark" in turn_events:
+		Run.mark = game.mark_state()
+		Run.save()
+	if game.act == StreetNight.Act.GATHERED and not gathered_shown:
+		gathered_shown = true
+		_snap_bodies()
+	if "glimpse" in turn_events:
+		_glimpse()
+	if "the_fare" in turn_events:
+		Sound.hook_sfx("sting_horror", -2.0)
+		if reach == null:
+			_open_hand()
 
 
 func _set_lantern(s: int) -> void:
@@ -514,23 +580,10 @@ func _set_lantern(s: int) -> void:
 
 
 func act(kind: String) -> void:
-	var was: int = game.act
-	var before_turn: int = game.turn
-	game.about = kind == "about"
-	game.turned = false
+	if not busy:
+		game.about = kind == "about"
+		game.turned = false
 	await super.act(kind)
-	game.about = false
-	if game.turn != before_turn and not game.over():
-		if "mark" in turn_events:
-			Run.mark = game.mark_state()
-		if "glimpse" in turn_events:
-			_glimpse()
-		if "the_fare" in turn_events:
-			Sound.hook_sfx("sting_horror", -2.0)
-			if reach == null:
-				_open_hand()
-	if was != game.act and game.act == StreetNight.Act.GATHERED:
-		_snap_bodies()
 	_refresh_hud()
 
 
@@ -651,7 +704,7 @@ func _grey_sky() -> void:
 	hud.add_child(veil)
 	_wing(veil, Color(0, 0, 0, 0))
 	status_label.text = "The sky goes grey. You heard it carry a long way. No window opens." if Run.chapter == 1 \
-			else "The sky goes grey. Under every lamp somebody is standing again, facing the glass."
+			else "The sky goes grey. They have followed you to the bell. None of them comes any closer."
 	var tw := create_tween()
 	tw.tween_property(world_env, "ambient_light_energy", 1.5, 2.2)
 	tw.parallel().tween_property(veil, "color:a", 0.12, 2.2)
@@ -659,6 +712,26 @@ func _grey_sky() -> void:
 	var out := create_tween()
 	out.tween_property(veil, "color", Color(0.01, 0.012, 0.02, 1.0), 1.0)
 	await out.finished
+
+
+## The pause menu without the main game's Field Guide and hints, and a way back to this piece's title.
+func _open_menu() -> void:
+	super._open_menu()
+	if menu_sheet == null:
+		return
+	var y := -1.0
+	for b in menu_sheet.find_children("*", "Button", true, false):
+		if y < 0.0:
+			y = b.position.y
+		if b.text.begins_with("FIELD GUIDE") or b.text.begins_with("HINTS"):
+			b.visible = false
+			continue
+		if b.text.begins_with("QUIT"):
+			for c in b.pressed.get_connections():
+				b.pressed.disconnect(c.callable)
+			b.pressed.connect(func(): get_tree().change_scene_to_file(TITLE))
+		b.position.y = y
+		y += b.size.y + 22.0
 
 
 func _load_hints() -> void:

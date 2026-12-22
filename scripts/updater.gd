@@ -66,6 +66,8 @@ func _ready() -> void:
 func _enabled() -> bool:
 	if OS.get_environment("LM_UPDATER_TEST") == "1":
 		return true
+	if ProjectSettings.get_setting("lethemoor/test_piece", false):
+		return false              # a test piece is its own app: the main game's builds are not its updates
 	return OS.get_name() == "Android"
 
 

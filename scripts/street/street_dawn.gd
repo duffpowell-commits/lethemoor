@@ -76,6 +76,7 @@ var filled := false
 func _ready() -> void:
 	_room()
 	_hud()
+	Run.save()
 	if Run.chapter == 1:
 		lines = AFTER_ONE
 	else:
@@ -488,6 +489,7 @@ func _centre() -> void:
 
 
 func _thanks() -> void:
+	Run.forget()
 	for c in ask_box.get_children():
 		c.queue_free()
 	ask_buttons = {}

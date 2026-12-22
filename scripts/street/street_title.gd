@@ -41,15 +41,17 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 120
 	box.add_child(gap)
-	begin = Button.new()
-	begin.text = "BEGIN"
-	begin.focus_mode = Control.FOCUS_NONE
-	begin.custom_minimum_size = Vector2(340, 78)
-	begin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	begin.add_theme_font_size_override("font_size", 24)
-	UI.lit(begin)
-	begin.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/street.tscn"))
-	box.add_child(begin)
+	var kept := Run.restore()
+	if kept:
+		begin = _button("CONTINUE", true, _go)
+		box.add_child(begin)
+	var fresh := _button("BEGIN AGAIN" if kept else "BEGIN", not kept, func():
+		Run.reset()
+		Run.forget()
+		_go())
+	box.add_child(fresh)
+	if not kept:
+		begin = fresh
 	var foot := Label.new()
 	foot.text = "TEST PIECE · %s" % Run.build()
 	foot.add_theme_font_size_override("font_size", 13)
@@ -61,3 +63,25 @@ func _ready() -> void:
 	add_child(foot)
 	await get_tree().process_frame
 	box.position = (get_viewport_rect().size - box.size) / 2.0
+
+
+func _go() -> void:
+	get_tree().change_scene_to_file("res://scenes/street.tscn")
+
+
+func _button(words: String, main: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = words
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(340, 78)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 24)
+	if main:
+		UI.lit(b)
+	b.pressed.connect(cb)
+	return b
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().quit()
