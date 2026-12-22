@@ -131,6 +131,25 @@ async function held() {
 	} finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
+// A browser that refuses: the bell must not ring, the player is asked, and trying again works.
+async function refused() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		await b.go("bell1", s => beside(s) && s.chapter === 1, "the step before the bell");
+		await nap(3000);
+		await b.js("window.lmPut = window.lmStreet.put; window.lmStreet.put = function(id){ setTimeout(function(){ window.lmStreetDone(id, 0, ''); }, 5); }; 1");
+		await b.swipeUp();
+		const s = await b.until(s => "TRY AGAIN" in s.buttons, "the card that says it wasn't saved");
+		say(s.status !== "The bell.", `a refused save: the game asks, and the bell hasn't rung (reads "${s.status}")`);
+		await b.js("window.lmStreet.put = window.lmPut; 1");
+		await b.press("TRY AGAIN");
+		await b.until(s => s.status === "The bell.", "the bell after trying again");
+		const r = await reopen(b);
+		say(r.scene === "street_dawn" && r.chapter === 1, `tried again, closed the moment it rings: CONTINUE opens the dawn (${r.scene}, night ${r.chapter})`);
+	} finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
 async function answers() {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
 	const steps = [["THE NIGHT THE LAMPS WERE LIT", "7"], ["7", "YES"], ["YES", "COPY THEM"]];
@@ -148,7 +167,7 @@ async function answers() {
 }
 
 console.log(execFileSync(chrome, ["--version"]).toString().trim());
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["answers", answers]];
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); }

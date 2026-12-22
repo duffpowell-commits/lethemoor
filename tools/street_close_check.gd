@@ -5,22 +5,36 @@ extends SceneTree
 ## 2. Browser: a stand-in for the browser's store that keeps nothing until told to. For each bell, for the way
 ##    into night four and for each answer: while the save is still on its way the game must not show that it
 ##    counted, and once the game does show it, the store must hold it.
+## 3. A browser that refuses, never answers, or can't be read: the player is told on the screen they're on, and
+##    nothing saved before is written over.
 ## The real browser half (street_store.gd's JavaScript) can't run here. Writes only to its own save file.
 
 const Run = preload("res://scripts/street/street_run.gd")
 const Store = preload("res://scripts/street/street_store.gd")
+const Notice = preload("res://scripts/street/street_notice.gd")
+const TITLE := "res://scenes/street_title.tscn"
 const OWN := "user://street_close_check.cfg"
 
 
 class SlowBrowser extends RefCounted:
 	var stored := ""
 	var on_its_way: Array = []
+	var refuses := false      # says no to everything, straight away
+	var deaf := false         # never answers anything
+	var writes := 0
 
 	func put(text: String, t) -> void:
-		on_its_way.append([text, t])
+		writes += 1
+		if refuses:
+			t.settle(false)
+		else:
+			on_its_way.append([text, t])
 
 	func take(t) -> void:
-		t.settle(true, stored)
+		if refuses:
+			t.settle(false)
+		elif not deaf:
+			t.settle(true, stored)
 
 	func land() -> void:
 		while not on_its_way.is_empty():
@@ -81,6 +95,49 @@ func at_the_bell(ch: int) -> Node:
 	for t in v.game.thralls:
 		t.gone = true
 	return v
+
+
+## A button on screen by the words on it, whoever put it there.
+func button(words: String) -> Button:
+	if current_scene == null:
+		return null
+	for b: Button in current_scene.find_children("*", "Button", true, false):
+		if b.text == words and b.is_visible_in_tree() and not b.is_queued_for_deletion() and not b.get_parent().is_queued_for_deletion():
+			return b
+	return null
+
+
+func line_up() -> bool:
+	for l: Label in current_scene.find_children("*", "Label", true, false):
+		if l.text == Notice.LINE and l.is_visible_in_tree():
+			return true
+	return false
+
+
+func at_the_title() -> void:
+	Run.reset()
+	change_scene_to_file(TITLE)
+	await frames(2)
+	await until(func(): return current_scene != null and current_scene.scene_file_path == TITLE)
+	await frames(4)
+
+
+func at_the_questions() -> Node:
+	Run.reset()
+	Run.chapter = 4
+	Run.dawn = true
+	web.refuses = false
+	change_scene_to_file(Run.DAWN)
+	await frames(2)
+	await until(func(): return current_scene != null and current_scene.scene_file_path == Run.DAWN and current_scene.can_tap)
+	web.land()
+	var q = current_scene
+	q.at = q.lines.size() - 1
+	q._next()
+	await until(func(): return not web.on_its_way.is_empty())
+	web.land()
+	await until(func(): return q.ask_buttons.has("first"))
+	return q
 
 
 func _go() -> void:
@@ -153,11 +210,116 @@ func _go() -> void:
 		say(await until(func(): return d.ask_buttons.has(step[1])), "%s: then the next one" % step[0])
 		say(after_closing()[step[2]] == step[3], "%s: and closing now keeps the answer" % step[0])
 
-	print("BROWSER, a store that refuses")
-	var t := Store.Ticket.new()
-	t.settle(false)
-	await Run.sure(d, t)
-	say(Run.unkept, "the player is told")
+	print("BROWSER, a refused save says so on the screen you're on")
+	for ch in [1, 4]:
+		web.refuses = false
+		var v = await at_the_bell(ch)
+		web.land()
+		web.refuses = true
+		v.act("forward")
+		say(await until(func(): return button(Notice.AGAIN) != null), "night %d: a card comes up" % ch)
+		say(v.status_label.text != "The bell." and line_up(), "night %d: the bell hasn't rung, and the line says it isn't saving" % ch)
+		web.refuses = false
+		button(Notice.AGAIN).pressed.emit()
+		await frames(3)
+		web.land()
+		say(await until(func(): return is_instance_valid(v) and v.status_label.text == "The bell."), "night %d: try again, it's stored, it swings" % ch)
+		var c := after_closing()
+		say(c.some and c.chapter == ch and c.scene == Run.DAWN and not line_up(), "night %d: kept, and the line is gone" % ch)
+		await until(func(): return current_scene != null and current_scene.scene_file_path == Run.DAWN)
+	d = await at_the_questions()
+	web.refuses = true
+	d.ask_buttons["first"].pressed.emit()
+	say(await until(func(): return button(Notice.GO_ON) != null) and d.ask_buttons.has("first"), "answer: a card, and still the same question")
+	button(Notice.GO_ON).pressed.emit()
+	await frames(3)
+	say(await until(func(): return d.ask_buttons.has("7")) and line_up(), "answer: go on, and the line stays up over the questions")
+	d.ask_buttons["7"].pressed.emit()
+	await frames(3)
+	say(await until(func(): return d.ask_buttons.has("yes")) and button(Notice.GO_ON) == null and line_up(), "answer: told once, not at every question")
+
+	print("BROWSER, a place that can't be read is not \"no place\"")
+	Run.reset()
+	Run.dawn = true                  # what an older build left behind: the first dawn
+	Store.stand_in = null
+	Run.save()
+	Store.stand_in = web
+	Run.reset()
+	Run.chapter = 4
+	Run.dawn = true
+	Run.asking = true                # and what the browser really holds: the last questions
+	web.refuses = false
+	Run.save()
+	web.land()
+	var held := web.stored
+	web.refuses = true
+	await at_the_title()
+	say(await until(func(): return button("PLAY WITHOUT SAVING") != null) and button("CONTINUE") == null, "no CONTINUE from the older file, a card instead")
+	web.refuses = false
+	button(Notice.AGAIN).pressed.emit()
+	say(await until(func(): return button("CONTINUE") != null) and Run.asking, "try again: CONTINUE, to the newest place")
+	web.refuses = true
+	await at_the_title()
+	await until(func(): return button("PLAY WITHOUT SAVING") != null)
+	button("PLAY WITHOUT SAVING").pressed.emit()
+	await until(func(): return button("BEGIN") != null)
+	web.refuses = false              # storage comes back while they play
+	var wrote := web.writes
+	button("BEGIN").pressed.emit()
+	await until(func(): return current_scene != null and current_scene.scene_file_path == Run.STREET)
+	await frames(5)
+	Run.save()
+	web.land()
+	say(web.writes == wrote and web.stored == held and line_up(), "play without saving: the unread place is never written over, and the line says so")
+	web.stored = ""
+	await at_the_title()
+	say(await until(func(): return button("CONTINUE") != null) and Run.chapter == 1 and Run.dawn, "a browser that says it has none: the older file counts")
+	web.stored = Store.GONE
+	await at_the_title()
+	say(await until(func(): return button("BEGIN") != null) and button("CONTINUE") == null, "a walk that was given up stays given up")
+
+	print("BROWSER, no answer at all")
+	Store.give_up = 0.5
+	web.deaf = true
+	await at_the_title()
+	say(await until(func(): return button("PLAY WITHOUT SAVING") != null), "reading: gives up and says so")
+	web.deaf = false
+	Run.hands_off = false
+	var t: Store.Ticket = Run.save()
+	say(not await Run.sure(current_scene, t) and Run.unkept, "saving: gives up")
+	web.land()
+	say(not t.ok and Run.unkept, "a word that comes later changes nothing")
+	Store.give_up = 15.0
+
+	print("BROWSER, Begin Again while the browser is thinking")
+	web.stored = held
+	await at_the_title()
+	await until(func(): return button("BEGIN AGAIN") != null)
+	var again := button("BEGIN AGAIN")
+	var go_back := button("CONTINUE")
+	again.pressed.emit()
+	await create_timer(0.6).timeout
+	say(current_scene.scene_file_path == TITLE and go_back.disabled and again.disabled, "it waits, and neither button can be pressed")
+	say(Run.asking and after_closing().chapter == 4, "the old walk is still there until it's cleared")
+	web.land()
+	say(await until(func(): return current_scene != null and current_scene.scene_file_path == Run.STREET) and Run.chapter == 1 and web.stored == Store.GONE, "cleared: the first night opens")
+	web.land()
+	web.stored = held
+	await at_the_title()
+	await until(func(): return button("BEGIN AGAIN") != null)
+	web.refuses = true
+	button("BEGIN AGAIN").pressed.emit()
+	say(await until(func(): return button(Notice.GO_ON) != null) and current_scene.scene_file_path == TITLE, "it can't be cleared: a card, still on the title")
+	button(Notice.GO_ON).pressed.emit()
+	await until(func(): return current_scene != null and current_scene.scene_file_path == Run.STREET)
+	web.refuses = false
+	await frames(3)
+	Run.save()
+	web.land()
+	say(web.stored == held and line_up(), "go on: the old walk is left alone, as the card said")
+	Run.hands_off = false
+	Run.going_on = false
+	Run.unkept = false
 	Store.stand_in = null
 	Run.forget()
 	print("CLOSE ", "PASS" if bad == 0 else "FAIL (%d)" % bad)

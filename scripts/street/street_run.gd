@@ -48,20 +48,38 @@ static func save() -> Store.Ticket:
 	for k in KEPT:
 		c.set_value("run", k, now[k])
 	if Store.used():
-		return Store.put(c.encode_to_text())
+		return _put(c.encode_to_text())
 	var t := Store.Ticket.new()
 	t.settle(c.save(file) == OK)
 	return t
 
 
-## The browser wouldn't keep the walk, or never answered. The player is told, and can still finish.
-static var unkept := false
+static var unkept := false      # the last thing the browser was asked to keep, or to read, it didn't
+static var going_on := false    # the player has been told and chose to play on
+static var hands_off := false   # there may be a saved walk we couldn't read: write nothing over it
+
+
+static func _put(text: String) -> Store.Ticket:
+	var t := Store.Ticket.new()
+	if hands_off:
+		t.settle(false)
+	else:
+		t = Store.put(text)
+	if t.done:
+		_heard(t)
+	else:
+		t.settled.connect(_heard.bind(t))
+	return t
+
+
+static func _heard(t: Store.Ticket) -> void:
+	unkept = not t.ok
+	if t.ok:
+		going_on = false
 
 
 static func sure(node: Node, t: Store.Ticket) -> bool:
-	var ok: bool = await Store.sure(node, t)
-	unkept = not ok
-	return ok
+	return await Store.sure(node, t)
 
 
 ## The bell has rung. Written down at once, before anything is drawn: from here closing the app costs nothing.
@@ -80,15 +98,25 @@ static func restore() -> bool:
 	return FileAccess.file_exists(file) and _read(FileAccess.get_file_as_string(file))
 
 
-## The same, wherever this game keeps it. A browser that has no record of its own yet may still have an
-## older build's file.
-static func recall(node: Node) -> bool:
+enum Found {NOTHING, WALK, UNREADABLE}
+
+
+## The same, wherever this game keeps it. "There is none" and "couldn't look" are different answers: an older
+## build's file counts only when the browser has said that it has no record of its own.
+static func recall(node: Node) -> Found:
 	if not Store.used():
-		return restore()
+		return Found.WALK if restore() else Found.NOTHING
+	hands_off = false
+	going_on = false
 	var t: Store.Ticket = Store.take()
-	if await sure(node, t) and t.text != "":
-		return t.text != Store.GONE and _read(t.text)
-	return restore()
+	if not await sure(node, t):
+		hands_off = true
+		unkept = true
+		return Found.UNREADABLE
+	unkept = false
+	if t.text == "":
+		return Found.WALK if restore() else Found.NOTHING
+	return Found.WALK if t.text != Store.GONE and _read(t.text) else Found.NOTHING
 
 
 static func _read(text: String) -> bool:
@@ -125,11 +153,13 @@ static func next_scene() -> String:
 	return DAWN if dawn else STREET
 
 
+## In a browser the mark that a walk was given up also hides an older build's file, so the file can stay: if the
+## mark can't be stored, nothing has been lost.
 static func forget() -> Store.Ticket:
+	if Store.used():
+		return _put(Store.GONE)
 	if FileAccess.file_exists(file):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
-	if Store.used():
-		return Store.put(Store.GONE)
 	var t := Store.Ticket.new()
 	t.settle(true)
 	return t

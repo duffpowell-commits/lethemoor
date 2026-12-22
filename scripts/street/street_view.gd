@@ -9,6 +9,7 @@ const Run = preload("res://scripts/street/street_run.gd")
 const Reach = preload("res://scripts/street/reach_arm.gd")
 const SmallHead = preload("res://scripts/street/small_head.gd")
 const TITLE := "res://scenes/street_title.tscn"
+const Notice = preload("res://scripts/street/street_notice.gd")
 const DAWN := "res://scenes/street_dawn.tscn"
 
 const SHAPE_FAR := 6.5          # tiles: a standing body in front of you shows as a shape from here
@@ -61,6 +62,7 @@ func _ready() -> void:
 	Sound.hook_night()
 	_refresh()
 	began = Time.get_ticks_msec() / 1000.0
+	Notice.watch(self)
 	Run.save()
 	_fade_in("NIGHT ONE" if Run.chapter == 1 else "NIGHT FOUR")
 
@@ -632,7 +634,8 @@ func _glimpse() -> void:
 # ---------------------------------------------------------------- the end of a night
 
 func _swing_bell() -> void:
-	await Run.sure(self, win_ticket)      # nothing says the bell has rung until the walk is stored
+	# nothing says the bell has rung until the walk is stored, or the player has been told that it isn't
+	await Notice.kept(self, win_ticket, Run.save, "This browser didn't save your night.")
 	if not is_inside_tree():
 		return
 	bell_sure = true

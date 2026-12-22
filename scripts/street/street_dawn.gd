@@ -7,6 +7,7 @@ const UI = preload("res://scripts/ui_style.gd")
 const Run = preload("res://scripts/street/street_run.gd")
 const Sound = preload("res://scripts/audio.gd")
 const Hands = preload("res://scripts/hands.gd")
+const Notice = preload("res://scripts/street/street_notice.gd")
 const STREET := "res://scenes/street.tscn"
 const TITLE := "res://scenes/street_title.tscn"
 const UI_W := 540.0
@@ -76,6 +77,7 @@ var filled := false
 func _ready() -> void:
 	_room()
 	_hud()
+	Notice.watch(self)
 	Run.dawn = true
 	Run.save()
 	if Run.chapter == 1:
@@ -314,7 +316,6 @@ func _process(delta: float) -> void:
 	own.light_energy = 1.1 * fullness * (0.92 + 0.08 * sin(t * 8.3))
 	flame.scale = Vector3.ONE * (1.0 + fill_glow * 0.8 + 0.06 * sin(t * 9.0))
 	if more:
-		more.text = "TAP TO GO ON" if not Run.unkept else "TAP TO GO ON  ·  THIS BROWSER ISN'T KEEPING YOUR PLACE"
 		more.modulate.a = 0.7 + 0.3 * sin(t * 2.4) if can_tap and not asking else 0.0
 
 
@@ -385,7 +386,7 @@ func _next() -> void:
 			Run.dawn = false
 			var t = Run.save()
 			await _dark(1.0)
-			await Run.sure(self, t)       # the second night opens once it's stored that you got to it
+			await Notice.kept(self, t, Run.save, "This browser didn't save your place.")       # the second night opens once it's stored that you got to it
 			if not is_inside_tree():
 				return
 			get_tree().change_scene_to_file(STREET)
@@ -476,7 +477,7 @@ func _ask_next() -> void:
 func _answered() -> void:
 	for b in ask_buttons.values():
 		b.disabled = true
-	await Run.sure(self, Run.save())
+	await Notice.kept(self, Run.save(), Run.save, "This browser didn't save that answer." if Run.scarier != "" else "This browser didn't save your place.")
 	if is_inside_tree():
 		_ask_next()
 
@@ -518,8 +519,12 @@ func _question(q: String, opts: Array, cb: Callable) -> void:
 
 func _centre() -> void:
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	ask_box.size.y = 0
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	ask_box.position = (get_viewport().get_visible_rect().size - ask_box.size) / 2.0
 
 
@@ -539,8 +544,12 @@ func _thanks() -> void:
 				DisplayServer.clipboard_set(Run.summary())
 				note.text = "Copied. Paste it in a message to Duff."],
 			["BACK TO THE START", func():
+				for x in ask_buttons.values():
+					x.disabled = true
+				await Notice.kept(self, Run.forget(), Run.forget, "This browser didn't clear this walk.")
+				if not is_inside_tree():
+					return
 				Run.reset()
-				await Run.sure(self, Run.forget())
 				get_tree().change_scene_to_file(TITLE)]]:
 		var b := Button.new()
 		b.text = o[0]

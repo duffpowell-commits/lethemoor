@@ -23,6 +23,8 @@ One Night (`scenes/fp_room.tscn`) doesn't use any of this.
 - Browser: Godot copies `user://` to the browser's store later and never says when it's done, so
   `street_store.gd` keeps the walk in its own record with strict durability. The bell, the way into night
   four and each answer wait for the browser to say it's stored before the game shows that it counted.
+- If the browser refuses or doesn't answer, `street_notice.gd` says so on the screen you're on: try again, or
+  go on without saving. A place that couldn't be read is never written over. A stuck write is called off.
 - Checks, both run by hand (CI doesn't run them): `tools/street_close_check.gd` (`CLOSE PASS`) and
   `node tools/street_store_check.mjs` (`STORE PASS`). Neither is a real browser.
 - CI runs `tools/web_close_check.mjs` (`WEB CLOSE PASS`) on every build: a real Chrome, killed the moment each

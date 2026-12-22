@@ -32,6 +32,7 @@ globalThis.indexedDB = { open() {
 	opens++;
 	const r = {}; setTimeout(() => { if (openFails) { r.error = new Error("denied"); r.onerror(); } else { r.result = database(); r.onupgradeneeded(); r.onsuccess(); } }, 1);
 	return r; } };
+window.lmStreetWait = 40;
 window.lmStreetDone = (id, ok, text) => said.push([id, ok, text]);
 (0, eval)(js);
 
@@ -58,5 +59,28 @@ say(last() === '[5,1,""]' && opens === n + 1 && disk.now === "five", "a connecti
 openFails = true; dead = true;
 lmStreet.put(6, "six"); await later(); await later();
 say(last() === '[6,0,""]', "a browser that won't open the store is reported, not left hanging");
+openFails = false;
+// a stuck browser: WAIT is 40 ms here (lmStreetWait), 8 s in the game
+const slow = ms => new Promise(r => setTimeout(r, ms));
+waiting = [];
+lmStreet.put(7, "stuck"); lmStreet.put(8, "eight"); await later(); await later();
+waiting[0].abort = function () { this.finish(false); };
+await slow(60);
+say(said.some(s => s[0] === 7 && s[1] === 0) && disk.now === "five", "a stuck save is called off and reported");
+waiting.at(-1).finish(true); await later();
+say(last() === '[8,1,""]' && disk.now === "eight", "and the next one isn't stuck behind it");
+waiting = [];
+lmStreet.put(9, "done after all"); await later();
+waiting[0].abort = function () { setTimeout(() => this.finish(true), 3); };
+await slow(60);
+say(last() === '[9,1,""]' && disk.now === "done after all", "called off too late: it was stored, and that's what is said");
+waiting = [];
+lmStreet.put(10, "deaf"); await later(); await slow(70);
+say(last() === '[10,0,""]', "a browser that answers nothing at all is reported too");
+waiting = [];
+lmStreet.put(11, "a"); lmStreet.put(12, "b"); await later(); await later();
+waiting[0].abort = function () { this.finish(false); };
+lmStreet.drop(12); lmStreet.drop(11); await later(); await later();
+say(said.slice(-2).every(s => s[1] === 0) && waiting.length === 1 && disk.now === "done after all", "a save the game gave up on is undone, or never starts");
 console.log(bad ? `STORE FAIL (${bad})` : "STORE PASS");
 process.exit(bad ? 1 : 0);

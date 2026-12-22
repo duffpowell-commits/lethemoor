@@ -2,6 +2,7 @@ extends Control
 ## The first screen of The Same Street Twice. One button.
 const UI = preload("res://scripts/ui_style.gd")
 const Run = preload("res://scripts/street/street_run.gd")
+const Notice = preload("res://scripts/street/street_notice.gd")
 var begin: Button
 
 
@@ -44,30 +45,63 @@ func _ready() -> void:
 	box.add_child(gap)
 	await get_tree().process_frame
 	box.position = (get_viewport_rect().size - box.size) / 2.0
-	var kept: bool = await Run.recall(self)      # in a browser this takes a moment: no button until we know
+	# in a browser this takes a moment: no button until we know
+	var found: int = await Run.recall(self)
+	while is_inside_tree() and found == Run.Found.UNREADABLE:
+		if not await Notice.ask(self, "This browser won't open your saved place. Try again, or play without saving. Nothing saved before is changed.", "PLAY WITHOUT SAVING"):
+			Run.going_on = true
+			break
+		if is_inside_tree():
+			found = await Run.recall(self)
 	if not is_inside_tree():
 		return
+	var kept := found == Run.Found.WALK
 	if kept:
-		begin = _button("CONTINUE", true, _go)
+		begin = _button("CONTINUE", true, func():
+			_still()
+			_go())
 		box.add_child(begin)
-	var fresh := _button("BEGIN AGAIN" if kept else "BEGIN", not kept, func():
-		Run.reset()
-		await Run.sure(self, Run.forget())
-		_go())
+	var fresh := _button("BEGIN AGAIN" if kept else "BEGIN", not kept, _begin_again if kept else _begin)
 	box.add_child(fresh)
 	if not kept:
 		begin = fresh
+	Notice.watch(self)
 	var foot := Label.new()
-	foot.text = "TEST PIECE · %s" % Run.build() + ("\nThis browser isn't keeping your place. Play it in one sitting." if Run.unkept else "")
+	foot.text = "TEST PIECE · %s" % Run.build()
 	foot.add_theme_font_size_override("font_size", 13)
 	foot.add_theme_color_override("font_color", UI.DIM)
 	foot.add_theme_font_override("font", UI.head())
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	foot.offset_top = -62
+	foot.offset_top = -44
 	add_child(foot)
 	await get_tree().process_frame
 	box.position = (get_viewport_rect().size - box.size) / 2.0
+
+
+var choices: Array[Button] = []
+
+
+## One choice at a time: while the browser is thinking, no second button can be pressed.
+func _still() -> void:
+	for b in choices:
+		b.disabled = true
+
+
+func _begin() -> void:
+	_still()
+	Run.reset()
+	_go()
+
+
+## The old walk stays, here and in the browser, until the browser has said that it's gone.
+func _begin_again() -> void:
+	_still()
+	if not await Notice.kept(self, Run.forget(), Run.forget, "This browser didn't clear your old walk. Go on, and it may still be here next time."):
+		Run.hands_off = true          # it's still there: this walk isn't written over it
+	if is_inside_tree():
+		Run.reset()
+		_go()
 
 
 func _go() -> void:
@@ -85,6 +119,7 @@ func _button(words: String, main: bool, cb: Callable) -> Button:
 	if main:
 		UI.lit(b)
 	b.pressed.connect(cb)
+	choices.append(b)
 	return b
 
 
