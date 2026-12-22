@@ -41,32 +41,37 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 120
 	box.add_child(gap)
-	var kept := Run.restore()
+	await get_tree().process_frame
+	box.position = (get_viewport_rect().size - box.size) / 2.0
+	var kept: bool = await Run.recall(self)      # in a browser this takes a moment: no button until we know
+	if not is_inside_tree():
+		return
 	if kept:
 		begin = _button("CONTINUE", true, _go)
 		box.add_child(begin)
 	var fresh := _button("BEGIN AGAIN" if kept else "BEGIN", not kept, func():
 		Run.reset()
-		Run.forget()
+		await Run.sure(self, Run.forget())
 		_go())
 	box.add_child(fresh)
 	if not kept:
 		begin = fresh
 	var foot := Label.new()
-	foot.text = "TEST PIECE · %s" % Run.build()
+	foot.text = "TEST PIECE · %s" % Run.build() + ("\nThis browser isn't keeping your place. Play it in one sitting." if Run.unkept else "")
 	foot.add_theme_font_size_override("font_size", 13)
 	foot.add_theme_color_override("font_color", UI.DIM)
 	foot.add_theme_font_override("font", UI.head())
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	foot.offset_top = -44
+	foot.offset_top = -62
 	add_child(foot)
 	await get_tree().process_frame
 	box.position = (get_viewport_rect().size - box.size) / 2.0
 
 
 func _go() -> void:
-	get_tree().change_scene_to_file(Run.next_scene())
+	if is_inside_tree():
+		get_tree().change_scene_to_file(Run.next_scene())
 
 
 func _button(words: String, main: bool, cb: Callable) -> Button:

@@ -30,7 +30,9 @@ var shapes := {}                 # thrall index -> true while it's only a shape
 var line_hold := ""              # a street line that stays until the next turn
 var ghost: Node3D                # night one: the white shape far down the lane
 var overlay: ColorRect
-var kept := false                # this win is on the phone
+var kept := false                # this win has been written down
+var win_ticket                   # ...and this settles when it is stored
+var bell_sure := false
 var ending := false              # the bell has rung: the closing picture has the screen
 
 
@@ -210,7 +212,7 @@ func _post_side(p: Vector2i) -> Vector3:
 func _refresh_fog() -> void:
 	if game.rang and not kept:       # fp_view draws the step first, then swings the bell: this is before both
 		kept = true
-		Run.win(game, Time.get_ticks_msec() / 1000.0 - began)
+		win_ticket = Run.win(game, Time.get_ticks_msec() / 1000.0 - began)
 	super._refresh_fog()
 	shapes = {}
 	var far := 0.0
@@ -401,6 +403,8 @@ func _refresh_hud() -> void:
 	if ending:
 		return
 	super._refresh_hud()
+	if game.rang and not bell_sure:
+		status_label.text = "You reach for the rope."
 	if act_button == null:
 		return
 	item_buttons.pour.visible = false
@@ -628,6 +632,10 @@ func _glimpse() -> void:
 # ---------------------------------------------------------------- the end of a night
 
 func _swing_bell() -> void:
+	await Run.sure(self, win_ticket)      # nothing says the bell has rung until the walk is stored
+	if not is_inside_tree():
+		return
+	bell_sure = true
 	var body: Node3D = harbor_fixtures[room.bells[0]].get_node_or_null("Body")
 	if body:
 		var tw := create_tween()

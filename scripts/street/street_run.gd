@@ -2,6 +2,8 @@ extends RefCounted
 ## What carries from one scene to the next in The Same Street Twice, and what the last card sends.
 ## Kept on the phone too, so a call or a closed app doesn't cost you the first night.
 
+const Store = preload("res://scripts/street/street_store.gd")
+
 static var chapter := 1
 static var mark := {}               # halfway through this night (street_night.gd mark_state)
 static var dawn := false            # the bell has rung: the room after this night comes next
@@ -37,30 +39,61 @@ static var file := "user://street.cfg"      # tests point this at their own file
 const KEPT := ["chapter", "mark", "dawn", "coin", "offered", "falls", "turns", "secs", "asking", "scarier", "fun", "again"]
 
 
-static func save() -> void:
+## Write the walk down. In a browser the ticket settles when the browser says it is stored; on a phone it's
+## a file, and the ticket comes back settled.
+static func save() -> Store.Ticket:
 	var c := ConfigFile.new()
 	var now := {chapter = chapter, mark = mark, dawn = dawn, coin = coin, offered = offered, falls = falls, turns = turns, secs = secs,
 		asking = asking, scarier = scarier, fun = fun, again = again}
 	for k in KEPT:
 		c.set_value("run", k, now[k])
-	c.save(file)
+	if Store.used():
+		return Store.put(c.encode_to_text())
+	var t := Store.Ticket.new()
+	t.settle(c.save(file) == OK)
+	return t
+
+
+## The browser wouldn't keep the walk, or never answered. The player is told, and can still finish.
+static var unkept := false
+
+
+static func sure(node: Node, t: Store.Ticket) -> bool:
+	var ok: bool = await Store.sure(node, t)
+	unkept = not ok
+	return ok
 
 
 ## The bell has rung. Written down at once, before anything is drawn: from here closing the app costs nothing.
-static func win(night, spent: float) -> void:
+static func win(night, spent: float) -> Store.Ticket:
 	secs[chapter] += spent
 	turns[chapter] = night.turn
 	mark = {}
 	dawn = true
 	coin = night.coin
 	offered = offered or night.fare_offered
-	save()
+	return save()
 
 
 ## True if there is a walk to go back to: past the first bell, or past the first night's halfway mark.
 static func restore() -> bool:
+	return FileAccess.file_exists(file) and _read(FileAccess.get_file_as_string(file))
+
+
+## The same, wherever this game keeps it. A browser that has no record of its own yet may still have an
+## older build's file.
+static func recall(node: Node) -> bool:
+	if not Store.used():
+		return restore()
+	var t: Store.Ticket = Store.take()
+	if await sure(node, t) and t.text != "":
+		return t.text != Store.GONE and _read(t.text)
+	return restore()
+
+
+static func _read(text: String) -> bool:
 	var c := ConfigFile.new()
-	if c.load(file) != OK:
+	if c.parse(text) != OK:
 		return false
 	var ch = c.get_value("run", "chapter", 1)
 	var mk = c.get_value("run", "mark", {})
@@ -92,9 +125,14 @@ static func next_scene() -> String:
 	return DAWN if dawn else STREET
 
 
-static func forget() -> void:
+static func forget() -> Store.Ticket:
 	if FileAccess.file_exists(file):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	if Store.used():
+		return Store.put(Store.GONE)
+	var t := Store.Ticket.new()
+	t.settle(true)
+	return t
 
 
 static func build() -> String:

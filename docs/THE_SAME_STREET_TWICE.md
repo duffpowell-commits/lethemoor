@@ -18,6 +18,14 @@ One Night (`scenes/fp_room.tscn`) doesn't use any of this.
 - `rooms/street_1.txt`, `rooms/street_4.txt`: the walls must match (a test checks).
 - Faceless heads (`rig_horror.gd dread()`, `veil_follow.gd`) come from PR #88; One Night still doesn't use them.
 
+## Keeping your place
+- Phone: `user://street.cfg`, written the instant a night is won.
+- Browser: Godot copies `user://` to the browser's store later and never says when it's done, so
+  `street_store.gd` keeps the walk in its own record with strict durability. The bell, the way into night
+  four and each answer wait for the browser to say it's stored before the game shows that it counted.
+- Checks, both run by hand (CI doesn't run them): `tools/street_close_check.gd` (`CLOSE PASS`) and
+  `node tools/street_store_check.mjs` (`STORE PASS`). Neither is a real browser.
+
 ## Easy to take out
 - **The dead think your lantern is the ferry:** the coin and the open hand. Rules: `_offer`, `take_coin`,
   `Act.FARE`. Look: `_open_hand`. Words: `AFTER_FOUR` in `street_dawn.gd`.

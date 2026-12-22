@@ -314,6 +314,7 @@ func _process(delta: float) -> void:
 	own.light_energy = 1.1 * fullness * (0.92 + 0.08 * sin(t * 8.3))
 	flame.scale = Vector3.ONE * (1.0 + fill_glow * 0.8 + 0.06 * sin(t * 9.0))
 	if more:
+		more.text = "TAP TO GO ON" if not Run.unkept else "TAP TO GO ON  ·  THIS BROWSER ISN'T KEEPING YOUR PLACE"
 		more.modulate.a = 0.7 + 0.3 * sin(t * 2.4) if can_tap and not asking else 0.0
 
 
@@ -382,8 +383,11 @@ func _next() -> void:
 		if Run.chapter == 1:
 			Run.chapter = 4
 			Run.dawn = false
-			Run.save()
+			var t = Run.save()
 			await _dark(1.0)
+			await Run.sure(self, t)       # the second night opens once it's stored that you got to it
+			if not is_inside_tree():
+				return
 			get_tree().change_scene_to_file(STREET)
 		else:
 			_ask()
@@ -450,8 +454,7 @@ func _ask() -> void:
 	ask_box.custom_minimum_size.x = 460
 	layer.add_child(ask_box)
 	Run.asking = true
-	Run.save()
-	_ask_next()
+	await _answered()
 
 
 ## The first question that has no answer yet. Each answer is kept, so closing the app loses none of them.
@@ -469,9 +472,13 @@ func _ask_next() -> void:
 		_thanks()
 
 
+## The next question is what tells you that your answer counted, so it waits until the answer is stored.
 func _answered() -> void:
-	Run.save()
-	_ask_next()
+	for b in ask_buttons.values():
+		b.disabled = true
+	await Run.sure(self, Run.save())
+	if is_inside_tree():
+		_ask_next()
 
 
 func _log_answers() -> void:
@@ -533,7 +540,7 @@ func _thanks() -> void:
 				note.text = "Copied. Paste it in a message to Duff."],
 			["BACK TO THE START", func():
 				Run.reset()
-				Run.forget()
+				await Run.sure(self, Run.forget())
 				get_tree().change_scene_to_file(TITLE)]]:
 		var b := Button.new()
 		b.text = o[0]
