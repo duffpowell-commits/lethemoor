@@ -25,6 +25,9 @@ One Night (`scenes/fp_room.tscn`) doesn't use any of this.
   four and each answer wait for the browser to say it's stored before the game shows that it counted.
 - Checks, both run by hand (CI doesn't run them): `tools/street_close_check.gd` (`CLOSE PASS`) and
   `node tools/street_store_check.mjs` (`STORE PASS`). Neither is a real browser.
+- CI runs `tools/web_close_check.mjs` (`WEB CLOSE PASS`) on every build: a real Chrome, killed the moment each
+  bell and each answer counts, then opened again. It steers through `street_probe.gd`, which is only there
+  with `?probe=1` in the address.
 
 ## Easy to take out
 - **The dead think your lantern is the ferry:** the coin and the open hand. Rules: `_offer`, `take_coin`,

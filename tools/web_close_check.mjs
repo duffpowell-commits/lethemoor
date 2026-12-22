@@ -1,0 +1,159 @@
+// The Same Street Twice in a real Chrome: close it suddenly the moment something counts, open it again, press
+// CONTINUE, and see that nothing the player had seen is gone (Vig's play test of build 262).
+//   node tools/web_close_check.mjs build/web      -> WEB CLOSE PASS      (Node 22+, Chrome, no packages)
+// CI runs it on every build. "Suddenly" is SIGKILL to the whole browser: no goodbye, no time to tidy up.
+import { spawn, execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+
+const dir = process.argv[2] ?? "build/web";
+const chrome = process.env.CHROME ?? "google-chrome";
+const W = 390, H = 844;
+const nap = ms => new Promise(r => setTimeout(r, ms));
+const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png" };
+const server = createServer((q, r) => {
+	const f = join(dir, normalize(decodeURIComponent(new URL(q.url, "http://x").pathname)).replace(/^\/$/, "/index.html"));
+	if (!f.startsWith(normalize(dir)) || !existsSync(f) || !statSync(f).isFile()) return void r.writeHead(404).end();
+	r.writeHead(200, { "Content-Type": types[extname(f)] ?? "application/octet-stream", "Cache-Control": "no-store" });
+	createReadStream(f).pipe(r);
+});
+await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+const home = `http://127.0.0.1:${server.address().port}/index.html?probe=1`;   // one address all through: saves belong to it
+
+class Browser {
+	constructor(profile) { this.profile = profile; this.n = 0; this.asked = new Map(); }
+
+	async open() {
+		for (const f of ["DevToolsActivePort", "SingletonLock", "SingletonCookie", "SingletonSocket"]) rmSync(join(this.profile, f), { force: true });
+		this.proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${this.profile}`, `--window-size=${W},${H}`,
+			"--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-first-run", "--no-default-browser-check", "--mute-audio",
+			"--hide-crash-restore-bubble", "--autoplay-policy=no-user-gesture-required", home], { detached: true, stdio: "ignore" });
+		this.gone = new Promise(ok => this.proc.on("exit", ok));
+		const port = join(this.profile, "DevToolsActivePort");
+		for (let i = 0; !existsSync(port); i++) { if (i > 300) throw new Error("Chrome didn't start"); await nap(100); }
+		await nap(200);
+		const at = readFileSync(port, "utf8").split("\n")[0];
+		let page;
+		for (let i = 0; !page; i++) {
+			if (i > 100) throw new Error("no page in Chrome");
+			page = (await (await fetch(`http://127.0.0.1:${at}/json/list`)).json()).find(t => t.type === "page" && t.url.startsWith("http://127.0.0.1"));
+			if (!page) await nap(100);
+		}
+		this.ws = new WebSocket(page.webSocketDebuggerUrl);
+		await new Promise((ok, no) => { this.ws.onopen = ok; this.ws.onerror = no; });
+		this.ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { this.asked.get(d.id)?.(d); this.asked.delete(d.id); } };
+		await this.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+		await this.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title", 180);
+	}
+
+	send(method, params = {}) {
+		return new Promise((ok, no) => {
+			const id = ++this.n;
+			this.asked.set(id, d => d.error ? no(new Error(`${method}: ${d.error.message}`)) : ok(d.result));
+			this.ws.send(JSON.stringify({ id, method, params }));
+		});
+	}
+
+	async js(code) { return (await this.send("Runtime.evaluate", { expression: code, returnByValue: true })).result.value; }
+	async shown() { return { scene: "", buttons: {}, ...(await this.js("window.lmShown || {}")) }; }
+
+	async until(what, name, secs = 90) {
+		const end = Date.now() + secs * 1000;
+		for (;;) {
+			this.last = await this.shown();
+			if (what(this.last)) return this.last;
+			if (Date.now() > end) throw new Error(`waited ${secs} s for ${name}; on screen: ${JSON.stringify(this.last)}`);
+			await nap(15);
+		}
+	}
+
+	mouse(type, x, y, down) { return this.send("Input.dispatchMouseEvent", { type, x: x * W, y: y * H, button: "left", buttons: down ? 1 : 0, clickCount: 1 }); }
+	async tap(x, y) { await this.mouse("mouseMoved", x, y, false); await this.mouse("mousePressed", x, y, true); await nap(60); await this.mouse("mouseReleased", x, y, false); }
+	async press(text) { const s = await this.until(s => text in s.buttons, `the ${text} button`); await this.tap(...s.buttons[text]); }
+	async swipeUp() {
+		await this.mouse("mousePressed", 0.4, 0.55, true);
+		for (const y of [0.5, 0.45, 0.4, 0.35]) { await nap(20); await this.mouse("mouseMoved", 0.4, y, true); }
+		await this.mouse("mouseReleased", 0.4, 0.35, false);
+	}
+	async go(where, ready, name) { await this.js(`window.lmGo = ${JSON.stringify(where)}`); return this.until(ready, name); }
+
+	async kill() {
+		process.kill(-this.proc.pid, "SIGKILL");
+		await this.gone;
+		this.ws.close();
+		await nap(300);
+	}
+}
+
+let bad = 0;
+const say = (ok, what) => { console.log(`  ${ok ? "ok   " : "WRONG"} ${what}`); bad += ok ? 0 : 1; };
+const settled = s => (s.scene === "street" && !!s.at) || (s.scene === "street_dawn" && (s.can_tap || Object.keys(s.buttons).length > 0));
+
+async function reopen(b) {
+	await b.kill();
+	await b.open();
+	if (!("CONTINUE" in b.last.buttons)) return { scene: "nothing to continue", buttons: {} };
+	await b.press("CONTINUE");
+	return b.until(settled, "wherever CONTINUE goes");
+}
+
+const beside = s => s.scene === "street" && s.at?.[0] === 27 && !s.busy;
+
+async function bell(night) {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		await b.go(`bell${night}`, s => beside(s) && s.chapter === night, `the step before the night ${night} bell`);
+		await nap(3000);                          // the opening card fades; it takes no taps
+		await b.swipeUp();
+		await b.until(s => s.status === "The bell.", "the bell");
+		const s = await reopen(b);
+		say(s.scene === "street_dawn" && s.chapter === night, `night ${night}: closed the moment it reads "The bell.", CONTINUE opens the dawn (${s.scene}, night ${s.chapter})`);
+	} finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
+// The other half: hold the save back and the game must not say it counted. This is what makes the rest mean something.
+async function held() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		await b.go("bell4", s => beside(s) && s.chapter === 4, "the step before the bell");
+		await nap(3000);
+		await b.js("window.lmStreet.put = function(){}; 1");
+		await b.swipeUp();
+		await b.until(s => s.at?.[0] === 28, "the step onto the bell");
+		await nap(4000);
+		say((await b.shown()).status !== "The bell.", `a save that is still on its way: the bell waits (reads "${b.last.status}")`);
+		const s = await reopen(b);
+		say(s.scene === "street" && s.chapter === 4, `closed then, CONTINUE goes back to the street, as shown (${s.scene}, night ${s.chapter})`);
+	} finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
+async function answers() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	const steps = [["THE NIGHT THE LAMPS WERE LIT", "7"], ["7", "YES"], ["YES", "COPY THEM"]];
+	try {
+		await b.open();
+		await b.go("questions", s => s.scene === "street_dawn" && s.can_tap, "the end of the last dawn");
+		await b.tap(0.5, 0.3);
+		for (const [answer, next] of steps) {
+			await b.press(answer);
+			await b.until(s => next in s.buttons, `the screen after ${answer}`);
+			const s = await reopen(b);
+			say(next in s.buttons && !(answer in s.buttons), `answered ${answer}, closed the moment the next screen showed: CONTINUE opens on it`);
+		}
+	} finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
+console.log(execFileSync(chrome, ["--version"]).toString().trim());
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["answers", answers]];
+for (const [name, job] of jobs) {
+	const t = Date.now();
+	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); }
+	console.log(`  (${name}: ${Math.round((Date.now() - t) / 1000)} s)`);
+}
+server.close();
+console.log(bad ? `WEB CLOSE FAIL (${bad})` : "WEB CLOSE PASS");
+process.exit(bad ? 1 : 0);

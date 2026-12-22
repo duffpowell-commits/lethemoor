@@ -7,6 +7,7 @@ var begin: Button
 
 func _ready() -> void:
 	Run.reset()
+	preload("res://scripts/street/street_probe.gd").attach(get_tree())
 	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
