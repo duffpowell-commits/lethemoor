@@ -10,6 +10,7 @@ static var offered := false          # did they get as far as the open hand
 static var falls := {1: 0, 4: 0}     # deaths per night
 static var turns := {1: 0, 4: 0}
 static var secs := {1: 0.0, 4: 0.0}  # time spent on each night, every try counted
+static var asking := false          # the walk is over and the three questions have begun
 static var scarier := ""
 static var fun := 0
 static var again := ""
@@ -24,6 +25,7 @@ static func reset() -> void:
 	falls = {1: 0, 4: 0}
 	turns = {1: 0, 4: 0}
 	secs = {1: 0.0, 4: 0.0}
+	asking = false
 	scarier = ""
 	fun = 0
 	again = ""
@@ -31,22 +33,34 @@ static func reset() -> void:
 
 const STREET := "res://scenes/street.tscn"
 const DAWN := "res://scenes/street_dawn.tscn"
-const FILE := "user://street.cfg"
-const KEPT := ["chapter", "mark", "dawn", "coin", "offered", "falls", "turns", "secs"]
+static var file := "user://street.cfg"      # tests point this at their own file, never the player's
+const KEPT := ["chapter", "mark", "dawn", "coin", "offered", "falls", "turns", "secs", "asking", "scarier", "fun", "again"]
 
 
 static func save() -> void:
 	var c := ConfigFile.new()
-	var now := {chapter = chapter, mark = mark, dawn = dawn, coin = coin, offered = offered, falls = falls, turns = turns, secs = secs}
+	var now := {chapter = chapter, mark = mark, dawn = dawn, coin = coin, offered = offered, falls = falls, turns = turns, secs = secs,
+		asking = asking, scarier = scarier, fun = fun, again = again}
 	for k in KEPT:
 		c.set_value("run", k, now[k])
-	c.save(FILE)
+	c.save(file)
+
+
+## The bell has rung. Written down at once, before anything is drawn: from here closing the app costs nothing.
+static func win(night, spent: float) -> void:
+	secs[chapter] += spent
+	turns[chapter] = night.turn
+	mark = {}
+	dawn = true
+	coin = night.coin
+	offered = offered or night.fare_offered
+	save()
 
 
 ## True if there is a walk to go back to: past the first bell, or past the first night's halfway mark.
 static func restore() -> bool:
 	var c := ConfigFile.new()
-	if c.load(FILE) != OK:
+	if c.load(file) != OK:
 		return false
 	var ch = c.get_value("run", "chapter", 1)
 	var mk = c.get_value("run", "mark", {})
@@ -61,6 +75,11 @@ static func restore() -> bool:
 	dawn = dw
 	coin = c.get_value("run", "coin", false) == true
 	offered = c.get_value("run", "offered", false) == true
+	asking = dw and ch == 4 and c.get_value("run", "asking", false) == true
+	if asking:
+		scarier = str(c.get_value("run", "scarier", ""))
+		fun = clampi(int(c.get_value("run", "fun", 0)), 0, 10)
+		again = str(c.get_value("run", "again", ""))
 	for pair in [["falls", falls], ["turns", turns], ["secs", secs]]:
 		var got = c.get_value("run", pair[0], {})
 		if got is Dictionary and got.has(1) and got.has(4):
@@ -74,8 +93,8 @@ static func next_scene() -> String:
 
 
 static func forget() -> void:
-	if FileAccess.file_exists(FILE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
 static func build() -> String:

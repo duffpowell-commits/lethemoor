@@ -1513,24 +1513,60 @@ func test_street_can_be_walked() -> void:
 const StreetRun = preload("res://scripts/street/street_run.gd")
 
 
-func test_street_dawn_is_kept() -> void:
+## The save tests write to their own file, so a player's walk on this machine is never touched, pass or fail.
+func _street_save_begin() -> void:
+	StreetRun.file = "user://street_under_test.cfg"
+	StreetRun.forget()
+	StreetRun.reset()
+
+
+func _street_save_end() -> void:
+	StreetRun.forget()
+	StreetRun.reset()
+	StreetRun.file = "user://street.cfg"
+
+
+func test_street_win_is_kept() -> void:
+	var real := FileAccess.get_file_as_string("user://street.cfg") if FileAccess.file_exists("user://street.cfg") else "none"
+	_street_save_begin()
 	for ch in [1, 4]:
 		StreetRun.reset()
 		StreetRun.chapter = ch
-		StreetRun.coin = ch == 4
-		StreetRun.offered = ch == 4
-		StreetRun.dawn = true          # the bell has rung, the room is on screen, the app is closed
-		StreetRun.save()
-		StreetRun.reset()
+		var g = Street.begin(ch)
+		g.hunter = Vector2i(27, 5)
+		g.facing = Vector2i.RIGHT
+		for t in g.thralls:
+			t.gone = true
+		g.step_dir(Vector2i.RIGHT)
+		check(g.rang, "night %d: the bell" % ch)
+		g.coin = ch == 4
+		g.fare_offered = ch == 4
+		StreetRun.win(g, 60.0)
+		StreetRun.reset()              # the app is closed
 		check(StreetRun.restore(), "night %d: there is something to continue" % ch)
-		check(StreetRun.chapter == ch and StreetRun.dawn, "night %d: back in the room after it, not in the street" % ch)
-		check(StreetRun.next_scene() == StreetRun.DAWN, "night %d: Continue opens the dawn" % ch)
-		check(StreetRun.coin == (ch == 4), "night %d: and he still sees what you carried" % ch)
+		check(StreetRun.chapter == ch and StreetRun.next_scene() == StreetRun.DAWN, "night %d: Continue opens the dawn after it" % ch)
+		check(StreetRun.coin == (ch == 4) and StreetRun.offered == (ch == 4), "night %d: with what you carried" % ch)
+		check(StreetRun.secs[ch] == 60.0 and StreetRun.turns[ch] == 1, "night %d: and the time it took" % ch)
 	StreetRun.reset()
 	StreetRun.save()
 	check(not StreetRun.restore(), "a night barely begun is nothing to continue")
-	StreetRun.forget()
+	_street_save_end()
+	var after := FileAccess.get_file_as_string("user://street.cfg") if FileAccess.file_exists("user://street.cfg") else "none"
+	check(real == after, "the player's own save is untouched")
+
+
+func test_street_answers_are_kept() -> void:
+	_street_save_begin()
+	StreetRun.chapter = 4
+	StreetRun.dawn = true
+	StreetRun.asking = true
+	StreetRun.scarier = "lamps"
+	StreetRun.fun = 7
+	StreetRun.save()
 	StreetRun.reset()
+	check(StreetRun.restore() and StreetRun.asking, "closed halfway through the questions")
+	check(StreetRun.scarier == "lamps" and StreetRun.fun == 7 and StreetRun.again == "", "two answers kept, the third still to ask")
+	_street_save_end()
 
 
 func test_street_only_looking_back_calls_them() -> void:
@@ -1549,6 +1585,37 @@ func test_street_only_looking_back_calls_them() -> void:
 			g.turn_by(-1 if look == Vector2i.UP else 1)
 		check(g.facing == look, "turned to %s" % look)
 		check((g.act == Street.Act.GATHERED) == (look == Vector2i.LEFT), "facing %s in the lane: gathered only when you look back down it" % look)
+
+
+func test_street_gathering_needs_the_lane() -> void:
+	for off in [Vector2i(14, 14), Vector2i(14, 16)]:
+		var g = Street.begin(4)
+		g.act = Street.Act.LANE
+		g.thralls[g.bride].gone = false
+		g.hunter = off
+		g.facing = Vector2i.LEFT
+		g.set_lantern(1)
+		g._direct([])
+		check(g.act == Street.Act.LANE, "looking west from %s, off the lane's row, calls nobody" % off)
+		g.hunter = Vector2i(14, 15)
+		g._direct([])
+		check(g.act == Street.Act.GATHERED, "the same look from the lane does")
+
+
+func test_street_bride_waits_for_room() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	g.hunter = Vector2i(12, 15)
+	g.facing = Vector2i.RIGHT
+	var other: Dictionary = g.thralls[0]
+	other.waits = false
+	other.pos = Vector2i(9, 15)
+	var ev: Array = []
+	g._direct(ev)
+	check(g.act == Street.Act.LAMPS and g.thralls[g.bride].gone and ev.is_empty(), "somebody is standing where she'd be: not yet")
+	other.pos = Vector2i(5, 20)
+	g._direct(ev)
+	check(g.act == Street.Act.LANE and g.thralls[g.bride].pos == Vector2i(9, 15) and "silk" in ev, "the tile is free: she comes")
 
 
 func test_street_last_oil() -> void:
@@ -1598,8 +1665,9 @@ func test_street_nobody_shares_a_tile() -> void:
 func test_street_patience_is_four_turns() -> void:
 	var g = Street.begin(4)
 	_street_to_the_hand(g)
-	for i in Street.PATIENCE - 1:
-		g.wait()
-	check(g.act == Street.Act.FARE, "the turn the hand opens isn't one of the four")
+	g.wait()
+	g.wait()
+	g.wait()
+	check(g.act == Street.Act.FARE, "three turns with the light open: they stand (the turn the hand opened isn't one)")
 	g.wait()
 	check(g.act == Street.Act.FOLLOW, "the fourth is the last")

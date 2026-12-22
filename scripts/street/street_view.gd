@@ -30,6 +30,7 @@ var shapes := {}                 # thrall index -> true while it's only a shape
 var line_hold := ""              # a street line that stays until the next turn
 var ghost: Node3D                # night one: the white shape far down the lane
 var overlay: ColorRect
+var kept := false                # this win is on the phone
 var ending := false              # the bell has rung: the closing picture has the screen
 
 
@@ -207,6 +208,9 @@ func _post_side(p: Vector2i) -> Vector3:
 
 
 func _refresh_fog() -> void:
+	if game.rang and not kept:       # fp_view draws the step first, then swings the bell: this is before both
+		kept = true
+		Run.win(game, Time.get_ticks_msec() / 1000.0 - began)
 	super._refresh_fog()
 	shapes = {}
 	var far := 0.0
@@ -624,8 +628,6 @@ func _glimpse() -> void:
 # ---------------------------------------------------------------- the end of a night
 
 func _swing_bell() -> void:
-	Run.secs[Run.chapter] += Time.get_ticks_msec() / 1000.0 - began
-	Run.turns[Run.chapter] = game.turn
 	var body: Node3D = harbor_fixtures[room.bells[0]].get_node_or_null("Body")
 	if body:
 		var tw := create_tween()
@@ -637,17 +639,13 @@ func _swing_bell() -> void:
 
 func _show_end() -> void:
 	if game.rang:
-		Run.mark = {}
-		Run.dawn = true          # kept from the moment it rings: closing the app now costs nothing
-		Run.coin = game.coin
-		Run.offered = Run.offered or game.fare_offered
-		Run.save()
 		await _grey_sky()
 		get_tree().change_scene_to_file(DAWN)
 		return
 	Run.falls[Run.chapter] += 1
 	Run.secs[Run.chapter] += Time.get_ticks_msec() / 1000.0 - began
 	Run.offered = Run.offered or game.fare_offered
+	Run.save()
 	modal = _sheet(0.9)
 	var y := _ui_h() * 0.36
 	for part in [["THE DARK TOOK YOU", 32, UI.BLOOD, UI.head()], [game.cause, 23, UI.TEXT, UI.italic()], [_why(), 20, UI.DIM, UI.italic()]]:

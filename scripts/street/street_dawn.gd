@@ -86,7 +86,10 @@ func _ready() -> void:
 	var tw := create_tween()
 	tw.tween_property(black, "color:a", 0.0, 1.4)
 	await tw.finished
-	_next()
+	if Run.asking:
+		_ask()
+	else:
+		_next()
 
 
 # ---------------------------------------------------------------- the room
@@ -378,6 +381,8 @@ func _next() -> void:
 	if at >= lines.size():
 		if Run.chapter == 1:
 			Run.chapter = 4
+			Run.dawn = false
+			Run.save()
 			await _dark(1.0)
 			get_tree().change_scene_to_file(STREET)
 		else:
@@ -444,16 +449,38 @@ func _ask() -> void:
 	ask_box.set_anchors_preset(Control.PRESET_CENTER)
 	ask_box.custom_minimum_size.x = 460
 	layer.add_child(ask_box)
-	_question("Which night scared you more?", [["THE FIRST NIGHT", "first"], ["THE NIGHT THE LAMPS WERE LIT", "lamps"], ["NEITHER", "neither"]], func(v):
-		Run.scarier = v
+	Run.asking = true
+	Run.save()
+	_ask_next()
+
+
+## The first question that has no answer yet. Each answer is kept, so closing the app loses none of them.
+func _ask_next() -> void:
+	if Run.scarier == "":
+		_question("Which night scared you more?", [["THE FIRST NIGHT", "first"], ["THE NIGHT THE LAMPS WERE LIT", "lamps"], ["NEITHER", "neither"]], func(v): Run.scarier = v; _answered())
+	elif Run.fun == 0:
 		var nums := []
 		for i in range(1, 11):
 			nums.append([str(i), str(i)])
-		_question("How good was it?  1 is dull, 10 is great.", nums, func(n):
-			Run.fun = int(n)
-			_question("Would you walk another night?", [["YES", "yes"], ["NO", "no"]], func(a):
-				Run.again = a
-				_thanks())))
+		_question("How good was it?  1 is dull, 10 is great.", nums, func(n): Run.fun = int(n); _answered())
+	elif Run.again == "":
+		_question("Would you walk another night?", [["YES", "yes"], ["NO", "no"]], func(a): Run.again = a; _log_answers(); _answered())
+	else:
+		_thanks()
+
+
+func _answered() -> void:
+	Run.save()
+	_ask_next()
+
+
+func _log_answers() -> void:
+	var cfg := ConfigFile.new()      # a copy stays on the phone
+	cfg.load("user://lethemoor.cfg")
+	var all: Array = cfg.get_value("street", "answers", [])
+	all.append(Run.summary())
+	cfg.set_value("street", "answers", all)
+	cfg.save("user://lethemoor.cfg")
 
 
 func _question(q: String, opts: Array, cb: Callable) -> void:
@@ -490,16 +517,9 @@ func _centre() -> void:
 
 
 func _thanks() -> void:
-	Run.forget()
 	for c in ask_box.get_children():
 		c.queue_free()
 	ask_buttons = {}
-	var cfg := ConfigFile.new()      # a copy stays on the phone
-	cfg.load("user://lethemoor.cfg")
-	var all: Array = cfg.get_value("street", "answers", [])
-	all.append(Run.summary())
-	cfg.set_value("street", "answers", all)
-	cfg.save("user://lethemoor.cfg")
 	var l := _label("Thank you. Send your answers to Duff.", 27, UI.TEXT, UI.body())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ask_box.add_child(l)
@@ -513,6 +533,7 @@ func _thanks() -> void:
 				note.text = "Copied. Paste it in a message to Duff."],
 			["BACK TO THE START", func():
 				Run.reset()
+				Run.forget()
 				get_tree().change_scene_to_file(TITLE)]]:
 		var b := Button.new()
 		b.text = o[0]
