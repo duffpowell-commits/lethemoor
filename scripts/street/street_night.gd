@@ -10,6 +10,8 @@ extends "res://scripts/sim/night.gd"
 const MAPS := {1: "res://rooms/street_1.txt", 4: "res://rooms/street_4.txt"}
 const START := {1: 75, 4: 70}          # oil you set out with
 const LANE_Y := 15                     # Chapel Lane: one straight run, no lamps, no side doors
+const LANE_DOOR := Vector2i(10, 15)    # chapter 4's halfway mark (chapter 1's is the yard past the lane)
+const MARK_OIL := 45                   # never less than this when you start from the mark
 const LANE := Vector2i(11, 20)
 const MOUTH := Vector2i(21, 15)        # where the lane opens into the next yard
 const HALL := Rect2i(22, 14, 3, 3)     # that yard
@@ -35,11 +37,16 @@ var fare_offered := false
 var lit_turns := 0                     # turns your light has stood open in front of them
 var glimpsed := false                  # chapter 1: the white shape down the lane
 var bride := -1
+var marked := false
 var why_blocked := ""
+var about := false                     # the view is turning you right round
+var turned := false                    # ...and has
 var _free := false                     # this turn burns no oil
 
 
-static func begin(ch: int, text := "") -> RefCounted:
+## Falling past the halfway mark puts you back there, not at the door: the first half of a night only
+## frightens once. (mark: what street_run.gd kept, or {} for the whole night)
+static func begin(ch: int, text := "", mark := {}) -> RefCounted:
 	var n = load("res://scripts/street/street_night.gd").new()
 	n.chapter = ch
 	n.room = Room.parse(text if text != "" else FileAccess.get_file_as_string(MAPS[ch]))
@@ -56,10 +63,20 @@ static func begin(ch: int, text := "") -> RefCounted:
 		n.thralls.append(_body(p, "thrall"))
 	for p: Vector2i in n.room.corpses:
 		n.thralls.append(_body(p, "thrall", {lying = true}))
+	if not mark.is_empty():
+		n.hunter = mark.pos
+		n.facing = mark.facing
+		n.oil = maxi(mark.oil, MARK_OIL)
+		n.hook_wear = mark.hook
+		n.letters_read = mark.letters.duplicate()
+		n.glimpsed = true
+		n.marked = true
+		if n.hook_wear > 0:
+			n.hooks_left.clear()
 	if ch == 1:
 		n._chalk_road()
 	else:
-		n.hook_wear = HOOK_WEAR   # he straightened it for you
+		n.hook_wear = maxi(n.hook_wear, HOOK_WEAR)   # he straightened it for you
 		n.lit_lamps = n.room.lamps.duplicate()
 		for p: Vector2i in n.lit_lamps:
 			if not p in NO_WAITER:
@@ -126,8 +143,17 @@ func read_letter() -> bool:
 	return true
 
 
+## Turning round is one turn here, not two: it's how you look behind you, and stopping halfway at
+## every sound left you staring at a wall. (fp_view asks for two quarter turns; the second is nothing.)
 func turn_by(side: int) -> Array:
 	_free = chapter == 1
+	if about:
+		if turned:
+			return []
+		turned = true
+		facing = -facing
+		facing = Vector2i(facing.y, -facing.x)      # super turns the last quarter
+		return super.turn_by(1)
 	return super.turn_by(side)
 
 
@@ -178,7 +204,7 @@ func _horrors(events: Array) -> void:
 	for th in thralls:
 		if not th.get("waits", false) or th.gone:
 			continue
-		var now: bool = fog.get_state(th.pos) == Fog.LIT
+		var now: bool = fog.get_state(th.pos) == Fog.LIT and Vector2(th.pos - hunter).normalized().dot(Vector2(facing)) > 0.85   # on a phone held upright
 		if now and not th.seen and not events.has("waiter_seen"):
 			events.append("waiter_seen")
 		th.seen = now
@@ -312,6 +338,9 @@ func hook() -> Array:
 # ---------------------------------------------------------------- the night's shape
 
 func _direct(events: Array) -> void:
+	if not marked and (HALL.has_point(hunter) if chapter == 1 else hunter == LANE_DOOR):
+		marked = true
+		events.append("mark")
 	if chapter == 1:
 		if not glimpsed and hunter.y == LANE_Y and hunter.x >= LANE.x + 2 and hunter.x <= LANE.x + 5 and facing == Vector2i.RIGHT:
 			glimpsed = true
@@ -361,6 +390,10 @@ func _offer() -> void:
 	fare_offered = true
 	lit_turns = 0
 	thralls[bride].gone = true   # she won't come where they are
+
+
+func mark_state() -> Dictionary:
+	return {chapter = chapter, pos = hunter, facing = facing, oil = oil, hook = hook_wear, letters = letters_read.duplicate()}
 
 
 func can_take_coin() -> bool:

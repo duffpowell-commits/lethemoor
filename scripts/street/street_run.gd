@@ -3,6 +3,7 @@ extends RefCounted
 ## Lives in memory only: closing the app starts the piece again.
 
 static var chapter := 1
+static var mark := {}               # halfway through this night (street_night.gd mark_state)
 static var coin := false
 static var offered := false          # did they get as far as the open hand
 static var falls := {1: 0, 4: 0}     # deaths per night
@@ -15,6 +16,7 @@ static var again := ""
 
 static func reset() -> void:
 	chapter = 1
+	mark = {}
 	coin = false
 	offered = false
 	falls = {1: 0, 4: 0}

@@ -57,6 +57,9 @@ var t := 0.0
 var lamp: OmniLight3D
 var flame: MeshInstance3D
 var coin: MeshInstance3D
+var halo: Sprite3D
+var own: OmniLight3D
+var fullness := 0.12           # your lantern's flame, 0..1
 var quay: Node3D               # the lit lamps, seen through the window
 var pane: StandardMaterial3D
 var layer: CanvasLayer
@@ -67,6 +70,7 @@ var more: Label
 var black: ColorRect
 var fill_glow := 0.0
 var asking := false
+var filled := false
 
 
 func _ready() -> void:
@@ -220,7 +224,7 @@ func _room() -> void:
 	lamp.light_energy = 1.9
 	lamp.omni_range = 4.2
 	lamp.shadow_enabled = true
-	lamp.position = Vector3(0.12, 1.62, 0.05)
+	lamp.position = Vector3(0.12, 1.74, -0.35)
 	add_child(lamp)
 
 	var tin := _mat("", Color(0.42, 0.44, 0.46), Vector3.ONE, 0.45)
@@ -250,6 +254,43 @@ func _room() -> void:
 	flame.material_override = fire
 	flame.position = Vector3(-0.08, 0.93, 0.1)
 	add_child(flame)
+	# its light: you set it down nearly dry, and it comes up as he fills it
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.72, 0.34, 0.95))
+	g.set_color(1, Color(1.0, 0.45, 0.12, 0.0))
+	g.add_point(0.22, Color(1.0, 0.6, 0.22, 0.5))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	halo = Sprite3D.new()
+	halo.texture = gt
+	halo.pixel_size = 0.0036
+	halo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	halo.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	halo.no_depth_test = true
+	halo.shaded = false
+	halo.position = flame.position
+	add_child(halo)
+	own = OmniLight3D.new()
+	own.light_color = Color(1.0, 0.62, 0.28)
+	own.omni_range = 1.3
+	own.position = flame.position + Vector3(0, 0.05, 0.12)
+	add_child(own)
+
+	# the lamp over the table: a tin shade on a chain
+	var shade := _turned([Vector2(0.03, 0.15), Vector2(0.05, 0.13), Vector2(0.2, 0.0), Vector2(0.19, 0.0), Vector2(0.045, 0.115)], tin, Vector3(0.12, 1.86, -0.35))
+	shade.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_box(Vector3(0.008, 1.0, 0.008), Vector3(0.12, 2.5, -0.35), dark)
+	var bulb := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.035
+	bm.height = 0.09
+	bulb.mesh = bm
+	bulb.material_override = fire
+	bulb.position = Vector3(0.12, 1.86, -0.35)
+	add_child(bulb)
 
 	var gold := _mat("", Color("#d9b25a"), Vector3.ONE, 0.35)
 	gold.metallic = 0.7
@@ -263,9 +304,12 @@ func _process(delta: float) -> void:
 	t += delta
 	fill_glow = maxf(0.0, fill_glow - delta * 0.4)
 	lamp.light_energy = 1.9 + 0.07 * sin(t * 5.3) + 0.05 * sin(t * 11.0) + 0.5 * fill_glow
+	fullness = move_toward(fullness, 1.0 if filled else 0.12, delta * 0.35)
+	halo.modulate.a = fullness * (0.9 + 0.1 * sin(t * 7.0))
+	own.light_energy = 1.1 * fullness * (0.92 + 0.08 * sin(t * 8.3))
 	flame.scale = Vector3.ONE * (1.0 + fill_glow * 0.8 + 0.06 * sin(t * 9.0))
 	if more:
-		more.modulate.a = 0.45 + 0.35 * sin(t * 2.4) if can_tap and not asking else 0.0
+		more.modulate.a = 0.7 + 0.3 * sin(t * 2.4) if can_tap and not asking else 0.0
 
 
 # ---------------------------------------------------------------- the words
@@ -342,6 +386,7 @@ func _next() -> void:
 		"later":
 			await _dark(1.0)
 			quay.visible = true
+			filled = false
 			pane.albedo_color = Color(0.03, 0.045, 0.07)
 			words.text = ""
 			var l := _label(line[0], 28, UI.AMBER, UI.head())
@@ -359,6 +404,7 @@ func _next() -> void:
 			return
 		"fill":
 			fill_glow = 1.0
+			filled = true
 			Sound.hook_sfx("pour", -12.0, 1.2)
 		"coin":
 			coin.visible = true

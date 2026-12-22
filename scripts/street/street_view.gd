@@ -18,6 +18,7 @@ var shape_light: OmniLight3D     # cold light behind the nearest shape
 var bell_light: OmniLight3D
 var bell_wash: OmniLight3D
 var lamp_glow := {}              # lamp tile -> [OmniLight3D, flame MeshInstance3D]
+var haze := {}                   # thrall index -> Sprite3D
 var reach: SkeletonModifier3D
 var coin_node: Node3D
 var act_button: Button           # READ / TAKE THE COIN
@@ -36,7 +37,9 @@ func _ready() -> void:
 	_load_hints()
 	hints_on = false
 	title_done = true
-	game = StreetNight.begin(Run.chapter)
+	if Run.mark.get("chapter", 0) != Run.chapter:
+		Run.mark = {}
+	game = StreetNight.begin(Run.chapter, "", Run.mark)
 	room = game.room
 	fog = game.fog
 	_build_world()
@@ -79,6 +82,11 @@ func _dress_street() -> void:
 		var body: Node3D = thrall_rigs[i]
 		if game.thralls[i].kind == "thrall":
 			RigHorror.dread(body)
+			var veil := body.find_child("Veil", true, false) as MeshInstance3D
+			if veil:                 # against the haze the hole can be the size of a head
+				veil.mesh.radius *= 0.78
+				veil.mesh.height *= 0.86
+			_add_haze(i)
 	shape_light = _lamp_light(COLD, 2.6, 4.2)
 	bell_light = _lamp_light(WARM, 2.6, 3.2)
 	bell_wash = _lamp_light(COLD, 0.9, 2.8)
@@ -108,6 +116,57 @@ func _dress_street() -> void:
 		fire.position = top
 		add_child(fire)
 		lamp_glow[p] = [l, fire]
+
+
+## A breath of cold haze behind each of them. Their heads are a hole in the night, so against a black
+## street they read as headless, not faceless: the haze is what the hole is cut out of. Look only.
+func _add_haze(i: int) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.30, 0.42, 0.52, 1.0))
+	g.set_color(1, Color(0.30, 0.42, 0.52, 0.0))
+	var tx := GradientTexture2D.new()
+	tx.gradient = g
+	tx.fill = GradientTexture2D.FILL_RADIAL
+	tx.fill_from = Vector2(0.5, 0.5)
+	tx.fill_to = Vector2(1.0, 0.5)
+	tx.width = 64
+	tx.height = 64
+	var sp := Sprite3D.new()
+	sp.texture = tx
+	sp.pixel_size = 0.036
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	sp.shaded = false
+	sp.render_priority = -1
+	sp.visible = false
+	add_child(sp)
+	haze[i] = sp
+
+
+## The chart knows stone and lamps. It has nothing to say about the ones who only stand there, and it
+## keeps its ink inside its own rim (a lit lamp shows a body from twelve tiles off).
+func _draw_map() -> void:
+	var hid: Array = []
+	for th in game.thralls:
+		if not th.gone and (th.waits or th.gathered or Vector2(th.pos - game.hunter).length() * MAP_CELL > MAP_R - 8.0):
+			hid.append(th)
+			th.gone = true
+	super._draw_map()
+	for th in hid:
+		th.gone = false
+
+
+func _drift_haze(delta: float) -> void:
+	for i: int in haze:
+		var th: Dictionary = game.thralls[i]
+		var on: bool = thrall_nodes[i].visible and not th.gone and not th.lying and not th.get("waits", false)
+		var sp: Sprite3D = haze[i]
+		var want: float = (0.42 if shapes.has(i) else 0.24) if on else 0.0
+		sp.modulate.a = move_toward(sp.modulate.a if sp.visible else 0.0, want, delta * 1.2)
+		sp.visible = sp.modulate.a > 0.01
+		var away: Vector3 = thrall_nodes[i].global_position - cam.global_position
+		away.y = 0.0
+		sp.global_position = thrall_nodes[i].global_position + away.normalized() * 0.45 + Vector3(0, 0.8 if game.down(i) else 1.45, 0)
 
 
 func _lamp_light(c: Color, e: float, r: float) -> OmniLight3D:
@@ -242,6 +301,7 @@ func _open_hand() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_drift_haze(delta)
 	if coin_node and coin_node.visible:
 		var hold: Node3D = coin_node.get_meta("hold")
 		coin_node.global_position = hold.global_position + (cam.global_position - hold.global_position).normalized() * 0.09 + Vector3(0, 0.05, 0)
@@ -283,6 +343,12 @@ const SAID := {
 }
 
 
+## The hook never shouts for someone who is only standing there. It still works on them.
+func _hook_ready() -> bool:
+	var at: int = game.hook_target()
+	return super._hook_ready() and not (at >= 0 and (game.thralls[at].get("waits", false) or game.thralls[at].get("gathered", false) or game.thralls[at].kind == "stalker"))
+
+
 func _refresh_hud() -> void:
 	if ending:
 		return
@@ -314,6 +380,8 @@ func _refresh_hud() -> void:
 func _street_line() -> String:
 	if game.over():
 		return ""
+	if game.turn == 0 and Run.chapter == 4 and turn_events.is_empty() and game.setting != Fog.Lantern.HOODED:
+		return "Every lamp on the street is burning. Find the bell."
 	for ev in ["the_fare", "between_them", "they_close", "waiter_wakes", "waiter_lifts", "glimpse", "waiter_seen", "silk"]:
 		if ev in turn_events:
 			return SAID[ev]
@@ -326,14 +394,16 @@ func _street_line() -> String:
 			return "Something is standing at the end of the street." if game._dist(game.thralls[i].pos) > 3 else SAID.horror
 	if game.act == StreetNight.Act.GATHERED and game.in_view(StreetNight.MOUTH) and game.facing == Vector2i.RIGHT:
 		return "There is nobody under the lamp. They are standing in the way out."
+	if game.bride >= 0 and not game.thralls[game.bride].gone and game.watched(game.thralls[game.bride]):
+		return "You never saw her move. Don't look away." if "stalker_moved" in turn_events else "She is perfectly still. Don't look away."
 	if "stalker_moved" in turn_events:
 		return SAID.stalker_moved
-	if game.bride >= 0 and not game.thralls[game.bride].gone and game.watched(game.thralls[game.bride]):
-		return "She is perfectly still. Don't look away."
 	if "feet" in turn_events:
 		return SAID.feet
 	if last_event == "horror":
 		return SAID.horror
+	if _hook_ready() or _down_ahead() or turn_events.any(func(e): return e in ["crouch", "lunge", "torn_free", "thrall_moved", "recoiled", "rose", "roused"]) or last_event == "blocked_horror":
+		return ""              # a page can wait
 	if game.can_read():
 		return "A page, nailed to the wall. There's light enough to read it."
 	if room.letters.has(game.hunter) and not game.letters_read.has(game.hunter):
@@ -446,8 +516,13 @@ func _set_lantern(s: int) -> void:
 func act(kind: String) -> void:
 	var was: int = game.act
 	var before_turn: int = game.turn
+	game.about = kind == "about"
+	game.turned = false
 	await super.act(kind)
+	game.about = false
 	if game.turn != before_turn and not game.over():
+		if "mark" in turn_events:
+			Run.mark = game.mark_state()
 		if "glimpse" in turn_events:
 			_glimpse()
 		if "the_fare" in turn_events:
@@ -503,6 +578,7 @@ func _swing_bell() -> void:
 
 func _show_end() -> void:
 	if game.rang:
+		Run.mark = {}
 		Run.coin = game.coin
 		Run.offered = Run.offered or game.fare_offered
 		await _grey_sky()
