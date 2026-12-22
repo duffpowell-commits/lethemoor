@@ -379,6 +379,7 @@ const SAID := {
 	"glimpse": "Something white, a long way down the lane.",
 	"the_fare": "They don't reach for you. One of them opens its hand. There's a coin in it.",
 	"between_them": "You go between them. Wet sleeves drag across your face.",
+	"silk_stops": "The silk stops, just short of the lamplight.",
 	"feet": "Feet behind you. A great many, and none of them hurrying.",
 	"they_close": "Your light has been open too long. They come.",
 	"horror": "Something is standing at the edge of the light.",
@@ -422,9 +423,11 @@ func _refresh_hud() -> void:
 func _street_line() -> String:
 	if game.over():
 		return ""
+	if game.turn == 0 and game.marked and turn_events.is_empty():
+		return "Chapel Lane. There are no lamps in it." if Run.chapter == 4 else "The bell is ahead, and to the left."
 	if game.turn == 0 and Run.chapter == 4 and turn_events.is_empty() and game.setting != Fog.Lantern.HOODED:
 		return "Every lamp on the street is burning. Find the bell."
-	for ev in ["the_fare", "between_them", "they_close", "waiter_wakes", "waiter_lifts", "glimpse", "waiter_seen", "silk"]:
+	for ev in ["the_fare", "between_them", "they_close", "waiter_wakes", "waiter_lifts", "glimpse", "waiter_seen", "silk", "silk_stops"]:
 		if ev in turn_events:
 			return SAID[ev]
 	if game.why_blocked == "waiter":

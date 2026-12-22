@@ -27,7 +27,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
 	for part in [["LETHEMOOR", 54, UI.AMBER, UI.head()], ["THE SAME STREET TWICE", 22, UI.TEXT, UI.head()],
-			["Two nights on one street. About twenty minutes.\nBest in the dark, with the sound on.", 21, UI.DIM, UI.italic()]]:
+			["Two nights on one street.\nBest in the dark, with the sound on.", 21, UI.DIM, UI.italic()]]:
 		var l := Label.new()
 		l.text = part[0]
 		l.add_theme_font_size_override("font_size", part[1])

@@ -15,7 +15,7 @@ const MARK_OIL := 45                   # never less than this when you start fro
 const LANE := Vector2i(11, 20)
 const MOUTH := Vector2i(21, 15)        # where the lane opens into the next yard
 const HALL := Rect2i(22, 14, 3, 3)     # that yard
-const BRIDE_BACK := 4                  # she starts this many steps behind you
+const BRIDE_BACK := 3                  # she starts this many steps behind you
 const BRIDE_HASTE := 3                 # every this many turns she takes a second step
 const LAMP_CALM := 6                   # extra dread that drains each turn in a lamp's circle
 const DARK_EASE := 2                   # chapter 4: the dark costs this much less dread a turn (you must walk hooded)
@@ -65,7 +65,8 @@ static func begin(ch: int, text := "", mark := {}) -> RefCounted:
 		n.thralls.append(_body(p, "thrall", {lying = true}))
 	if not mark.is_empty():
 		n.hunter = mark.pos
-		n.facing = mark.facing
+		n.facing = Vector2i.RIGHT if ch == 4 else mark.facing   # the lane, not the wall across from it
+		n.setting = mark.get("setting", Fog.Lantern.NORMAL)
 		n.oil = maxi(mark.oil, MARK_OIL)
 		n.hook_wear = mark.hook
 		n.letters_read = mark.letters.duplicate()
@@ -358,7 +359,11 @@ func _direct(events: Array) -> void:
 				events.append("silk")
 		Act.LANE:
 			# you've looked back, and your light is open: every lamp down the street lets go of its own
-			if facing != Vector2i.RIGHT and open_light() and hunter.x >= LANE.x + 2:
+			if HALL.has_point(hunter):
+				if not thralls[bride].gone:       # you ran for the lamp and made it: she stops at the edge of it
+					thralls[bride].gone = true
+					events.append("silk_stops")
+			elif facing != Vector2i.RIGHT and open_light() and hunter.x >= LANE.x + 2 and hunter.x <= LANE.y:
 				_gather()
 		Act.FARE:
 			lit_turns = lit_turns + 1 if open_light() else 0
@@ -393,7 +398,7 @@ func _offer() -> void:
 
 
 func mark_state() -> Dictionary:
-	return {chapter = chapter, pos = hunter, facing = facing, oil = oil, hook = hook_wear, letters = letters_read.duplicate()}
+	return {chapter = chapter, pos = hunter, facing = facing, oil = oil, hook = hook_wear, letters = letters_read.duplicate(), setting = setting}
 
 
 func can_take_coin() -> bool:

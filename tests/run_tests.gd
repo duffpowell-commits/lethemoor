@@ -1328,3 +1328,182 @@ func test_atmosphere_yields_to_stationary_hunting_thrall() -> void:
 	g.thralls[0].target = g.hunter
 	check(Audio.behind(g).is_empty() and Audio.heard(g, g.positions()).is_empty(), "stationary thrall is not a moved or behind cue")
 	check(Audio.atmosphere_conflicts(g, [], g.positions()), "within-earshot pursuing thrall has a shuffle priority even when stationary")
+
+
+# ---------------------------------------------------------------- The Same Street Twice (scripts/street)
+
+const Street = preload("res://scripts/street/street_night.gd")
+
+
+## One step or turn along the shortest way to `to`, round anyone in the road.
+func _street_step(g, to: Vector2i) -> Array:
+	var path: Array = g.room.path_in(g.room.reachable(g.hunter, 999, g.live_positions()), g.hunter, to)
+	if path.size() < 2:
+		path = g.room.path_in(g.room.reachable(g.hunter, 999), g.hunter, to)
+	if path.size() < 2:
+		return g.wait()
+	var d: Vector2i = path[1] - g.hunter
+	if d == g.facing:
+		var at: int = g.hook_target()
+		if g.hook_wear > 0 and at >= 0 and not g.thralls[at].waits and not g.thralls[at].gathered and g.thralls[at].stun == 0:
+			return g.hook()
+		var was: int = g.turn
+		var ev: Array = g.step_dir(d)
+		return ev if g.turn != was else g.wait()
+	return g.turn_by(1 if Vector2i(-g.facing.y, g.facing.x) == d else -1)
+
+
+func _street_turn_round(g) -> Array:
+	g.about = true
+	g.turned = false
+	var ev: Array = g.turn_by(1)
+	ev += g.turn_by(1)
+	g.about = false
+	return ev
+
+
+## In the lane, light up and walking backwards, until somebody holds out a hand.
+func _street_to_the_hand(g) -> void:
+	g.hunter = Vector2i(11, 15)
+	g.facing = Vector2i.RIGHT
+	g.set_lantern(0)
+	g.fog.update(g.lights())
+	for i in 3:
+		g.step_dir(Vector2i.RIGHT)
+	_street_turn_round(g)
+	g.set_lantern(1)
+	for i in 12:
+		if g.act == Street.Act.FARE or g.over():
+			return
+		g.step_dir(-g.facing)
+
+
+func test_street_same_walls() -> void:
+	var a = Street.begin(1)
+	var b = Street.begin(4)
+	var same := true
+	for y in a.room.size.y:
+		for x in a.room.size.x:
+			same = same and a.room.is_wall(Vector2i(x, y)) == b.room.is_wall(Vector2i(x, y))
+	check(same, "both nights walk the very same street")
+	check(a.hunter == b.hunter and a.room.bells == b.room.bells, "from the same door to the same bell")
+
+
+func test_street_turning() -> void:
+	var a = Street.begin(1)
+	a.turn_by(1)
+	check(a.oil == Street.START[1], "night one: a turn costs no oil")
+	a.step_dir(a.open_way(a.hunter))
+	check(a.oil == Street.START[1] - 1, "but a step does")
+	var b = Street.begin(1)
+	var f: Vector2i = b.facing
+	_street_turn_round(b)
+	check(b.facing == -f and b.turn == 1, "turning round is one turn")
+
+
+func test_street_waiting_ones() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	for i in 40:
+		if g.hunter == Vector2i(10, 20):
+			break
+		_street_step(g, Vector2i(10, 20))
+	var home: Array = g.thralls.filter(func(t): return t.waits)
+	for i in 6:
+		g.wait()
+	check(home.all(func(t): return t.waits and t.pos == t.home), "shut lantern: they keep to their lamps")
+	check(g.oil == Street.START[4], "and the oil keeps")
+	g.set_lantern(1)
+	var one: Dictionary = g.thralls[g.thrall_at(Vector2i(10, 18))]
+	check(one.lifted and one.waits, "open it near one and its head comes up first")
+	g.set_lantern(0)
+	g.wait()
+	check(one.waits and not one.lifted, "shut it in time and the head goes down again")
+	g.set_lantern(1)
+	g.wait()
+	g.wait()
+	check(not one.waits, "leave it open and it comes")
+
+
+func test_street_bride_moves_unwatched() -> void:
+	var g = Street.begin(4)
+	g.hunter = Vector2i(11, 15)
+	g.facing = Vector2i.RIGHT
+	g.set_lantern(0)
+	g.fog.update(g.lights())
+	for i in 3:
+		g.step_dir(Vector2i.RIGHT)
+	check(g.act == Street.Act.LANE and not g.thralls[g.bride].gone, "she is behind you in the lane")
+	_street_turn_round(g)
+	g.set_lantern(2)
+	g.wait()
+	var at: Vector2i = g.thralls[g.bride].pos
+	for i in 8:
+		g.wait()
+	check(g.thralls[g.bride].pos == at and not g.dead, "light on her and your eyes on her: she can't move")
+	g.set_lantern(0)
+	for i in 8:
+		g.wait()
+	check(g.dead and g.killer == "stalker", "shut your lantern and she has you")
+
+
+func test_street_the_open_hand() -> void:
+	var g = Street.begin(4)
+	_street_to_the_hand(g)
+	check(g.act == Street.Act.FARE and g.fare_offered and not g.dead, "you back into them and a hand opens")
+	check(g.facing == Vector2i.RIGHT, "and you're facing it")
+	check(g.thralls[g.bride].gone, "she won't come where they are")
+	check(g.can_take_coin() and g.take_coin() and not g.can_take_coin(), "one coin, once")
+	var here: Vector2i = g.hunter
+	g.step_dir(Vector2i.RIGHT)
+	check(g.hunter == here and g.why_blocked == "fare", "they don't move for an open lantern")
+	g.set_lantern(0)
+	g.step_dir(Vector2i.RIGHT)
+	check(g.hunter == Street.MOUTH and not g.dead, "shut it and they let you between them")
+	var open = Street.begin(4)
+	_street_to_the_hand(open)
+	for i in Street.PATIENCE:
+		open.wait()
+	check(open.act == Street.Act.FOLLOW, "stand there with it open and they close in")
+
+
+func test_street_halfway_mark() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	var ev: Array = []
+	for i in 60:
+		if g.hunter == Street.LANE_DOOR or g.over():
+			break
+		ev = _street_step(g, Street.LANE_DOOR)
+	check("mark" in ev and g.marked, "the lane door is the halfway mark")
+	g.oil = 9
+	var again = Street.begin(4, "", g.mark_state())
+	check(again.hunter == Street.LANE_DOOR and again.oil == Street.MARK_OIL, "you start again there, with oil enough")
+	check(again.act == Street.Act.LAMPS and not again.dead, "and the lane still ahead of you")
+
+
+func test_street_can_be_walked() -> void:
+	var g = Street.begin(1)
+	for i in 120:
+		if g.over():
+			break
+		_street_step(g, g.room.bells[0])
+	check(g.rang, "night one: walk, hook what comes, ring the bell (turn %d, oil %d)" % [g.turn, g.oil])
+	var h = Street.begin(4)
+	h.set_lantern(0)
+	for i in 60:
+		if h.over() or h.hunter == Vector2i(13, 15):
+			break
+		_street_step(h, Vector2i(13, 15))
+	_street_turn_round(h)
+	h.set_lantern(1)
+	for i in 12:
+		if h.over() or h.act == Street.Act.FARE:
+			break
+		h.step_dir(-h.facing)
+	h.set_lantern(0)
+	for i in 80:
+		if h.over():
+			break
+		_street_step(h, h.room.bells[0])
+	check(h.rang and h.fare_offered, "night four: shut, look back, back away, go between them, ring (turn %d, oil %d, %s)" % [h.turn, h.oil, h.cause])
