@@ -64,8 +64,16 @@ const JS := """
 	}
 	var current = null, dropped = {};
 	// Every write carries a number no other write ever had. What the text says can come round again (two walks
-	// begin alike); this can't. This tab may write over the one it last read, or over its own.
-	var me = Date.now().toString(36) + Math.random().toString(36).slice(2), wrote = 0, seen = '', mine = {};
+	// begin alike); this can't. This tab may write only over the one it last read or stored itself.
+	var me = Date.now().toString(36) + Math.random().toString(36).slice(2), wrote = 0, seen = '';
+	function unlessElsewhere(s, tx, go) {
+		var held = s.get('rev');
+		held.onsuccess = function() {
+			if ((held.result === undefined ? '' : held.result) !== seen) { tx.elsewhere = true; tx.abort(); return; }
+			go();
+		};
+		return {result: ''};
+	}
 	function run(mode, work, again) {
 		return open().then(function(d) {
 			if (dropped[doing]) throw new Error('dropped');   // given up on while the store was opening
@@ -107,24 +115,17 @@ const JS := """
 			try { current.abort(); return 1; } catch (e) { return 0; }
 		},
 		// the record as the browser holds it, whatever it is, copied beside the walk
-		aside: function(id) { queue(function() { return run('readwrite', function(s) {
-			var held = s.get('now');
-			held.onsuccess = function() { s.put(held.result, 'torn'); };
-			return {result: ''};
+		aside: function(id) { queue(function() { return run('readwrite', function(s, tx) {
+			return unlessElsewhere(s, tx, function() {
+				var held = s.get('now');
+				held.onsuccess = function() { s.put(held.result, 'torn'); };
+			});
 		}); }, id); },
 		// look and write in one transaction: if another tab has written since, leave it alone and say so
 		put: function(id, text) {
 			var rev = me + ':' + (++wrote);
 			queue(function() { return run('readwrite', function(s, tx) {
-				var held = s.get('rev');
-				held.onsuccess = function() {
-					var now = held.result === undefined ? '' : held.result;
-					if (now !== seen && !mine[now]) { tx.elsewhere = true; tx.abort(); return; }
-					mine[rev] = true;
-					s.put(text, 'now');
-					s.put(rev, 'rev');
-				};
-				return {result: ''};
+				return unlessElsewhere(s, tx, function() { s.put(text, 'now'); s.put(rev, 'rev'); });
 			}).then(function(v) { seen = rev; return v; }); }, id);
 		},
 		take: function(id) { queue(function() {

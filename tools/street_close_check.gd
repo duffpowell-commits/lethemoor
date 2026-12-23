@@ -13,7 +13,7 @@ const Run = preload("res://scripts/street/street_run.gd")
 const Store = preload("res://scripts/street/street_store.gd")
 const Notice = preload("res://scripts/street/street_notice.gd")
 const TITLE := "res://scenes/street_title.tscn"
-const MARK := "[run]\nchapter=1\ndawn=false\nmark={\"pos\": %s, \"facing\": Vector2i(1, 0), \"oil\": 40, \"hook\": 0, \"letters\": [], \"setting\": 1}\n"
+const MARK := "[run]\nchapter=1\ndawn=false\nmark={\"chapter\": 1, \"pos\": %s, \"facing\": Vector2i(1, 0), \"oil\": 40, \"hook\": 0, \"letters\": [], \"setting\": 1}\n"
 const OWN := "user://street_close_check.cfg"
 
 
@@ -24,12 +24,12 @@ class SlowBrowser extends RefCounted:
 	var deaf := false         # never answers anything
 	var writes := 0
 
-	var elsewhere := false    # another tab has moved the walk on
+	var says := ""            # refuses, with this reason
 
 	func put(text: String, t) -> void:
 		writes += 1
-		if elsewhere:
-			t.settle(false, Store.ELSEWHERE)
+		if says != "":
+			t.settle(false, says)
 		elif refuses:
 			t.settle(false)
 		else:
@@ -244,11 +244,12 @@ func _go() -> void:
 		say(c.some and c.chapter == ch and c.scene == Run.DAWN and not line_up(), "night %d: kept, and the line is gone" % ch)
 		await until(func(): return current_scene != null and current_scene.scene_file_path == Run.DAWN)
 	d = await at_the_questions()
-	web.elsewhere = true
-	d.ask_buttons["first"].pressed.emit()
-	say(await until(func(): return button(Notice.GO_ON) != null) and button(Notice.GO_ON).get_parent().get_child(0).text == Notice.OTHER_TAB, "another tab has moved on: the card says that")
-	web.elsewhere = false
-	d = await at_the_questions()
+	for why in [[Store.ELSEWHERE, Notice.OTHER_TAB, "another tab has moved on"], [Store.UNSURE, Notice.NO_WORD, "the browser never said how it went"]]:
+		web.says = why[0]
+		d.ask_buttons["first"].pressed.emit()
+		say(await until(func(): return button(Notice.GO_ON) != null) and button(Notice.GO_ON).get_parent().get_child(0).text == why[1], why[2] + ": the card says that")
+		web.says = ""
+		d = await at_the_questions()
 	web.refuses = true
 	d.ask_buttons["first"].pressed.emit()
 	say(await until(func(): return button(Notice.GO_ON) != null) and d.ask_buttons.has("first"), "answer: a card, and still the same question")
@@ -302,13 +303,18 @@ func _go() -> void:
 	web.stored = MARK % "Vector2i(10, 15)"
 	await at_the_title()
 	say(await until(func(): return button("CONTINUE") != null) and not Run.torn, "a sound halfway mark: CONTINUE")
+	button("CONTINUE").pressed.emit()
+	await until(func(): return current_scene != null and current_scene.scene_file_path == Run.STREET and current_scene.game != null)
+	web.land()
+	say(current_scene.game.hunter == Vector2i(10, 15) and current_scene.game.facing == Vector2i.RIGHT and after_closing().some, "and it opens the street right there, with the mark still kept")
 	Run.reset()
 	Run.save()
 	web.land()
 	await at_the_title()
 	say(await until(func(): return button("BEGIN") != null) and web.torn == "" and not Run.torn, "a first night barely begun: BEGIN, and nothing called damaged")
 	for text in ["not a walk at all", held.replace("chapter=4", "chapter=9"), "[run]\nchapter=4\nmark={\"pos\": 3}\n", "[run]\nchapter=1\nmark=\"x\"\ndawn=\"y\"\n",
-			MARK % "Vector2i(0, 0)", MARK % "\"here\""]:
+			MARK % "Vector2i(0, 0)", (MARK % "Vector2i(10, 15)").replace("\"chapter\": 1, ", ""),
+			(MARK % "Vector2i(10, 15)").replace("\"chapter\": 1", "\"chapter\": 4"), MARK % "\"here\""]:
 		web.torn = ""
 		web.stored = text
 		web.refuses = false

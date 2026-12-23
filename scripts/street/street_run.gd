@@ -128,7 +128,10 @@ static func recall(node: Node) -> Found:
 	if _too_early(t.text):
 		return Found.NOTHING
 	# damaged, or from a build we don't know: saving goes on only once that record is safe beside the new one
-	if not await sure(node, Store.aside()):
+	var kept := Store.aside()
+	if not await sure(node, kept):
+		if kept.text == Store.ELSEWHERE and node.is_inside_tree():
+			return await recall(node)     # another tab has saved since we looked: look again
 		hands_off = true
 		unkept = true
 		return Found.UNREADABLE
@@ -183,6 +186,9 @@ static func _number(v) -> bool:
 ## Halfway through a night: everything the street needs to put you back, and a place you can stand.
 static func _good_mark(ch: int, mk: Dictionary) -> bool:
 	var pos = mk.get("pos")
+	# a mark from the other night, or from none, would be thrown away once the street opens, and saved over
+	if not mk.get("chapter") is int or mk.chapter != ch:
+		return false
 	if not pos is Vector2i or not mk.get("facing") is Vector2i or not mk.get("oil") is int or not mk.get("hook") is int \
 			or not mk.get("letters") is Array or not mk.get("setting", 0) is int or not mk.get("setting", 0) in [0, 1, 2]:
 		return false

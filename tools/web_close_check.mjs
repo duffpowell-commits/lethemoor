@@ -60,6 +60,7 @@ class Browser {
 		await t.join(await (await fetch(`http://127.0.0.1:${this.at}/json/new?${home}`, { method: "PUT" })).json());
 		await t.front();
 		await t.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title in the second tab", 100);
+		t.saw = t.last;
 		return t;
 	}
 	front() { return this.send("Page.bringToFront"); }
@@ -221,21 +222,23 @@ async function torn() {
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
-// Two real tabs. The second begins again; what it saves reads just like what the first one saved at the start.
-// The first is a step from the bell: it must not put its walk back over the new one.
-async function tabs() {
+// Two real tabs. The first is a step from a bell; the second begins again. The first must not put its walk back
+// over the new one. On night one, what the second saves reads just like what the first saved at the start; on
+// night four there is a walk to CONTINUE, and the second gives it up.
+async function tabs(night) {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
 	try {
 		await b.open();
-		await b.go("bell1", s => beside(s) && s.chapter === 1, "the step before the bell");
+		await b.go(`bell${night}`, s => beside(s) && s.chapter === night, "the step before the bell");
 		await nap(3000);
 		const first = await b.store("s.get('now')");
 		const c = await b.tab();
-		await c.press("BEGIN");
-		await c.until(s => s.scene === "street" && s.at && !s.busy, "the first night in the second tab");
+		await c.press(night === 1 ? "BEGIN" : "BEGIN AGAIN");
+		await c.until(s => s.scene === "street" && s.chapter === 1 && s.at && !s.busy, "the first night in the second tab");
 		await nap(1000);
 		const second = await b.store("s.get('now')");
-		say(first === second, "two tabs: the second begins again, and its record reads just like the first's");
+		if (night === 1) say(first === second, "two tabs, night 1: the second begins, and its record reads just like the first's");
+		else say("CONTINUE" in c.saw.buttons && first !== second, "two tabs, night 4: the second could CONTINUE, and begins again");
 		await b.front();
 		await nap(1000);
 		await b.swipeUp();
@@ -279,7 +282,7 @@ for (const r of renderers) {
 	console.log(`WebGL 2 with ${r.join(" ")}: ${gl ?? "none"}`);
 	if (gl) break;
 }
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["two tabs", tabs], ["answers", answers]];
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["two tabs", () => tabs(1)], ["two tabs, a walk given up", () => tabs(4)], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); if (/the title/.test(e.message)) { console.log("  the game never got going, so the rest can't run"); break; } }

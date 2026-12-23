@@ -108,7 +108,7 @@ waiting[0].abort = function () { throw new Error("InvalidStateError"); };
 const off = lmStreet.drop(15); waiting[0].finish(true); await later();
 say(off === 0 && last() === '[15,1,""]' && disk.now === "sent", "too late to call off: the game is told so, and then that it was stored");
 waiting = [];
-disk.now = "torn"; lmStreet.aside(16); await later(); waiting[0].finish(true); await later();
+disk.now = "torn"; lmStreet.aside(16); await later(); await later(); waiting[0].finish(true); await later();
 say(last() === '[16,1,""]' && disk.now === "torn" && disk.torn === "torn", "a damaged place is kept beside the walk, not over it");
 // Two tabs on one store. What they write can be word for word the same: it's still the other tab's.
 const heard = [], other = { lmStreetDone: (id, ok, text) => heard.push([id, ok, text]) };
@@ -124,6 +124,9 @@ lmStreet.put(19, "old walk"); await land();
 say(last() === '[19,0,"elsewhere"]' && disk.now === "fresh", "the first tab can't put the old walk back, and says why");
 lmStreet.take(20); await land(); lmStreet.put(21, "new walk"); await land();
 say(last() === '[21,1,""]' && disk.now === "new walk", "once it has looked again, it can save");
+other.lmStreet.take(4); await land(); other.lmStreet.put(5, "sound"); await land();
+lmStreet.aside(21.5); await land();
+say(last() === '[21.5,0,"elsewhere"]' && disk.torn === undefined, "a record another tab has replaced since isn't copied aside as damaged");
 disk.now = 7; lmStreet.take(22); await land();
 say(last() === '[22,1,"?"]', "a record that isn't even text is something, not nothing");
 console.log(bad ? `STORE FAIL (${bad})` : "STORE PASS");
