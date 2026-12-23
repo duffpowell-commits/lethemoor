@@ -205,6 +205,24 @@ async function torn() {
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
+// Another tab moves the walk on (here: gives it up) while this one plays. Written straight into the browser's
+// store, as another tab's would be; it isn't a second tab.
+async function elsewhere() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		await b.go("bell1", s => beside(s) && s.chapter === 1, "the step before the bell");
+		await nap(3000);
+		await b.store("s.put('-', 'now')");
+		await b.swipeUp();
+		const s = await b.until(s => "TRY AGAIN" in s.buttons, "the card that says another tab has it");
+		say(s.status !== "The bell.", `the walk moved on in another tab: the game asks, and the bell hasn't rung (reads "${s.status}")`);
+		await b.kill();
+		await b.open();
+		say(!("CONTINUE" in b.last.buttons), "opened again: the walk that was given up elsewhere stays given up");
+	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
 async function answers() {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
 	const steps = [["THE NIGHT THE LAMPS WERE LIT", "7"], ["7", "YES"], ["YES", "COPY THEM"]];
@@ -235,7 +253,7 @@ for (const r of renderers) {
 	console.log(`WebGL 2 with ${r.join(" ")}: ${gl ?? "none"}`);
 	if (gl) break;
 }
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["answers", answers]];
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["another tab", elsewhere], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); if (/the title/.test(e.message)) { console.log("  the game never got going, so the rest can't run"); break; } }

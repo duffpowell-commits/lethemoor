@@ -28,6 +28,7 @@ class Ticket extends RefCounted:
 ## Tests put a stand-in here: anything with put(text, ticket), take(ticket) and aside(text, ticket).
 static var stand_in = null
 static var give_up := 15.0  # seconds without a word even from our own script in the page: a refusal, not a yes
+const ELSEWHERE := "elsewhere"   # a refused ticket's text: another tab has moved the walk on
 const GONE := "-"           # written over a walk that was given up, so an older copy can't come back
 
 static var _open := {}      # id -> Ticket, until the browser answers
@@ -61,6 +62,7 @@ const JS := """
 		return opening;
 	}
 	var current = null, dropped = {};
+	var mine = {};      // every record this tab has read or written: any other one is another tab's
 	function run(mode, work, again) {
 		return open().then(function(d) {
 			if (dropped[doing]) throw new Error('dropped');   // given up on while the store was opening
@@ -69,7 +71,7 @@ const JS := """
 			catch (e) { db = null; if (again) throw e; return run(mode, work, true); }
 			return new Promise(function(yes, no) {
 				current = tx;
-				var req = work(tx.objectStore('walk'));
+				var req = work(tx.objectStore('walk'), tx);
 				var last, clock = setTimeout(function() {
 					// ask for it to be undone, then believe whichever answer comes: undone, or done after all
 					try { tx.abort(); } catch (e) {}
@@ -77,7 +79,7 @@ const JS := """
 				}, WAIT);
 				function stop() { clearTimeout(clock); clearTimeout(last); }
 				tx.oncomplete = function() { stop(); yes(req.result); };
-				tx.onabort = tx.onerror = function() { stop(); no(tx.error || new Error('called off')); };
+				tx.onabort = tx.onerror = function() { stop(); no(tx.elsewhere ? new Error('elsewhere') : tx.error || new Error('called off')); };
 			});
 		});
 	}
@@ -91,7 +93,7 @@ const JS := """
 			return job();
 		}).then(
 			function(v) { window.lmStreetDone(id, 1, typeof v === 'string' ? v : ''); },
-			function(e) { console.warn('street save', e); window.lmStreetDone(id, 0, ''); });
+			function(e) { console.warn('street save', e); window.lmStreetDone(id, 0, e && e.message === 'elsewhere' ? 'elsewhere' : ''); });
 	}
 	window.lmStreet = {
 		// 1: it's called off, whatever happens now. 0: too late, the browser is already finishing it and will say so.
@@ -101,8 +103,20 @@ const JS := """
 			try { current.abort(); return 1; } catch (e) { return 0; }
 		},
 		aside: function(id, text) { queue(function() { return run('readwrite', function(s) { return s.put(text, 'torn'); }).then(function() { return ''; }); }, id); },
-		put: function(id, text) { queue(function() { return run('readwrite', function(s) { return s.put(text, 'now'); }).then(function() { return ''; }); }, id); },
-		take: function(id) { queue(function() { return run('readonly', function(s) { return s.get('now'); }); }, id); }
+		// look and write in one transaction: if another tab has moved the walk on, leave it alone and say so
+		put: function(id, text) { queue(function() { return run('readwrite', function(s, tx) {
+			var held = s.get('now');
+			held.onsuccess = function() {
+				if (held.result !== undefined && !mine['=' + held.result]) { tx.elsewhere = true; tx.abort(); return; }
+				mine['=' + text] = true;
+				s.put(text, 'now');
+			};
+			return {result: ''};
+		}); }, id); },
+		take: function(id) { queue(function() { return run('readonly', function(s) { return s.get('now'); }).then(function(v) {
+			if (v !== undefined) mine['=' + v] = true;
+			return v;
+		}); }, id); }
 	};
 })();
 """

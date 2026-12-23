@@ -20,7 +20,8 @@ function database() {
 			const tx = { error: new Error("aborted"), writes: {} };
 			tx.objectStore = () => ({
 				put(v, k) { tx.writes[k] = v; return request(k); },
-				get(k) { return request(disk[k]); } });
+				get(k) { const r = request(disk[k]); setTimeout(() => r.onsuccess?.(), 0); return r; } });
+			tx.abort = () => tx.finish(false);
 			tx.finish = ok => { if (ok) { Object.assign(disk, tx.writes); tx.oncomplete(); } else tx.onabort(); };
 			waiting.push(tx);
 			return tx;
@@ -75,7 +76,7 @@ waiting[0].abort = function () { setTimeout(() => this.finish(true), 3); };
 await slow(60);
 say(last() === '[9,1,""]' && disk.now === "done after all", "called off too late: it was stored, and that's what is said");
 waiting = [];
-lmStreet.put(10, "deaf"); await later(); await slow(70);
+lmStreet.put(10, "deaf"); await later(); waiting[0].abort = () => {}; await slow(70);
 say(last() === '[10,0,""]', "a browser that answers nothing at all is reported too");
 waiting = [];
 lmStreet.put(11, "a"); lmStreet.put(12, "b"); await later(); await later();
@@ -85,7 +86,7 @@ say(said.slice(-2).every(s => s[1] === 0) && waiting.length === 1 && disk.now ==
 // given up on while the browser is still opening the store: neither a transaction yet nor waiting in line
 for (const how of ["a store that was never open", "a connection the browser dropped"]) {
 	const id = how.includes("never") ? 13 : 14;
-	if (id === 13) { waiting = []; lmStreet.put(12.5, "deaf"); await later(); await slow(70); }   // no answer at all: the next one opens afresh
+	if (id === 13) { waiting = []; lmStreet.put(12.5, "deaf"); await later(); waiting[0].abort = () => {}; await slow(70); }   // no answer at all: the next one opens afresh
 	else { lmStreet.put(13.5, "kept"); await later(); waiting.at(-1).finish(true); await later(); dead = true; }
 	waiting = []; openTakes = 20;
 	const was = disk.now, before = opens;
@@ -103,5 +104,12 @@ say(off === 0 && last() === '[15,1,""]' && disk.now === "sent", "too late to cal
 waiting = [];
 lmStreet.aside(16, "torn"); await later(); waiting[0].finish(true); await later();
 say(last() === '[16,1,""]' && disk.now === "sent" && disk.torn === "torn", "a damaged place is kept beside the walk, not over it");
+// another tab has written since this one last looked
+waiting = []; disk.now = "-";
+lmStreet.put(17, "old walk"); await later(); await later();
+say(last() === '[17,0,"elsewhere"]' && disk.now === "-", "another tab began again: this one can't bring the old walk back, and says why");
+lmStreet.take(18); await later(); waiting.at(-1).finish(true); await later();
+lmStreet.put(19, "new walk"); await later(); waiting.at(-1).finish(true); await later();
+say(last() === '[19,1,""]' && disk.now === "new walk", "and once it has looked again, it can save");
 console.log(bad ? `STORE FAIL (${bad})` : "STORE PASS");
 process.exit(bad ? 1 : 0);

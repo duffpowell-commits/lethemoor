@@ -27,6 +27,8 @@ One Night (`scenes/fp_room.tscn`) doesn't use any of this.
   go on without saving. A place that couldn't be read is never written over. A stuck write is called off,
   also while the store is still opening, so it can't land later. A record that makes no sense is kept beside the
   new walk (key `torn`) and the title says so.
+- Two tabs: a save looks before it writes, in one transaction. If another tab has moved the walk on, this one
+  leaves it alone and says so.
 - Checks, both run by hand (CI doesn't run them): `tools/street_close_check.gd` (`CLOSE PASS`) and
   `node tools/street_store_check.mjs` (`STORE PASS`). Neither is a real browser.
 - CI runs `tools/web_close_check.mjs` (`WEB CLOSE PASS`) on every build: a real Chrome, killed the moment each

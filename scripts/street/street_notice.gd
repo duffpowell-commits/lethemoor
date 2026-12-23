@@ -8,6 +8,7 @@ const UI = preload("res://scripts/ui_style.gd")
 const Run = preload("res://scripts/street/street_run.gd")
 const AGAIN := "TRY AGAIN"
 const GO_ON := "GO ON WITHOUT SAVING"
+const OTHER_TAB := "This walk has gone further in another tab. Play on there, or go on here without saving."
 const LINE := "Not saving in this browser. Play it in one sitting."
 
 signal chosen(again: bool)
@@ -54,7 +55,7 @@ static func kept(scene: Node, t: Run.Store.Ticket, again: Callable, words := "Th
 			return true
 		if not scene.is_inside_tree() or Run.going_on:
 			return false
-		if not await ask(scene, words):
+		if not await ask(scene, OTHER_TAB if t.text == Run.Store.ELSEWHERE else words):
 			Run.going_on = true
 			return false
 		if not scene.is_inside_tree():

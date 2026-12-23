@@ -23,9 +23,13 @@ class SlowBrowser extends RefCounted:
 	var deaf := false         # never answers anything
 	var writes := 0
 
+	var elsewhere := false    # another tab has moved the walk on
+
 	func put(text: String, t) -> void:
 		writes += 1
-		if refuses:
+		if elsewhere:
+			t.settle(false, Store.ELSEWHERE)
+		elif refuses:
 			t.settle(false)
 		else:
 			on_its_way.append([text, t])
@@ -238,6 +242,11 @@ func _go() -> void:
 		var c := after_closing()
 		say(c.some and c.chapter == ch and c.scene == Run.DAWN and not line_up(), "night %d: kept, and the line is gone" % ch)
 		await until(func(): return current_scene != null and current_scene.scene_file_path == Run.DAWN)
+	d = await at_the_questions()
+	web.elsewhere = true
+	d.ask_buttons["first"].pressed.emit()
+	say(await until(func(): return button(Notice.GO_ON) != null) and button(Notice.GO_ON).get_parent().get_child(0).text == Notice.OTHER_TAB, "another tab has moved on: the card says that")
+	web.elsewhere = false
 	d = await at_the_questions()
 	web.refuses = true
 	d.ask_buttons["first"].pressed.emit()
