@@ -8,7 +8,7 @@ const src = readFileSync(new URL("../scripts/street/street_store.gd", import.met
 const js = src.split('const JS := """')[1].split('"""')[0];
 
 const later = () => new Promise(r => setTimeout(r, 5));
-let disk = {}, waiting = [], asked = [], said = [], openFails = false, dead = false, opens = 0;
+let disk = {}, waiting = [], asked = [], said = [], openFails = false, dead = false, opens = 0, openTakes = 1;
 function request(value) { return { result: value }; }
 function database() {
 	const mine = { closed: false };
@@ -30,7 +30,7 @@ globalThis.window = globalThis;
 globalThis.console.warn = () => {};
 globalThis.indexedDB = { open() {
 	opens++;
-	const r = {}; setTimeout(() => { if (openFails) { r.error = new Error("denied"); r.onerror(); } else { r.result = database(); r.onupgradeneeded(); r.onsuccess(); } }, 1);
+	const r = {}; setTimeout(() => { if (openFails) { r.error = new Error("denied"); r.onerror(); } else { r.result = database(); r.onupgradeneeded(); r.onsuccess(); } }, openTakes);
 	return r; } };
 window.lmStreetWait = 40;
 window.lmStreetDone = (id, ok, text) => said.push([id, ok, text]);
@@ -82,5 +82,26 @@ lmStreet.put(11, "a"); lmStreet.put(12, "b"); await later(); await later();
 waiting[0].abort = function () { this.finish(false); };
 lmStreet.drop(12); lmStreet.drop(11); await later(); await later();
 say(said.slice(-2).every(s => s[1] === 0) && waiting.length === 1 && disk.now === "done after all", "a save the game gave up on is undone, or never starts");
+// given up on while the browser is still opening the store: neither a transaction yet nor waiting in line
+for (const how of ["a store that was never open", "a connection the browser dropped"]) {
+	const id = how.includes("never") ? 13 : 14;
+	if (id === 13) { waiting = []; lmStreet.put(12.5, "deaf"); await later(); await slow(70); }   // no answer at all: the next one opens afresh
+	else { lmStreet.put(13.5, "kept"); await later(); waiting.at(-1).finish(true); await later(); dead = true; }
+	waiting = []; openTakes = 20;
+	const was = disk.now, before = opens;
+	lmStreet.put(id, "-"); await later();
+	const off = lmStreet.drop(id);
+	await slow(30); waiting.forEach(t => t.finish(true)); await later();
+	say(opens === before + 1 && off === 1 && waiting.length === 0 && disk.now === was && last() === `[${id},0,""]`, `${how}: a clearing given up on while it opens never happens`);
+	openTakes = 1;
+}
+waiting = [];
+lmStreet.put(15, "sent"); await later();
+waiting[0].abort = function () { throw new Error("InvalidStateError"); };
+const off = lmStreet.drop(15); waiting[0].finish(true); await later();
+say(off === 0 && last() === '[15,1,""]' && disk.now === "sent", "too late to call off: the game is told so, and then that it was stored");
+waiting = [];
+lmStreet.aside(16, "torn"); await later(); waiting[0].finish(true); await later();
+say(last() === '[16,1,""]' && disk.now === "sent" && disk.torn === "torn", "a damaged place is kept beside the walk, not over it");
 console.log(bad ? `STORE FAIL (${bad})` : "STORE PASS");
 process.exit(bad ? 1 : 0);

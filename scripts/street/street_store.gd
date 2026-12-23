@@ -25,7 +25,7 @@ class Ticket extends RefCounted:
 		settled.emit()
 
 
-## Tests put a stand-in here: anything with put(text, ticket) and take(ticket).
+## Tests put a stand-in here: anything with put(text, ticket), take(ticket) and aside(text, ticket).
 static var stand_in = null
 static var give_up := 15.0  # seconds without a word even from our own script in the page: a refusal, not a yes
 const GONE := "-"           # written over a walk that was given up, so an older copy can't come back
@@ -63,6 +63,7 @@ const JS := """
 	var current = null, dropped = {};
 	function run(mode, work, again) {
 		return open().then(function(d) {
+			if (dropped[doing]) throw new Error('dropped');   // given up on while the store was opening
 			var tx;
 			try { tx = d.transaction('walk', mode, {durability: 'strict'}); }
 			catch (e) { db = null; if (again) throw e; return run(mode, work, true); }
@@ -93,7 +94,13 @@ const JS := """
 			function(e) { console.warn('street save', e); window.lmStreetDone(id, 0, ''); });
 	}
 	window.lmStreet = {
-		drop: function(id) { dropped[id] = true; if (doing === id && current) { try { current.abort(); } catch (e) {} } },
+		// 1: it's called off, whatever happens now. 0: too late, the browser is already finishing it and will say so.
+		drop: function(id) {
+			dropped[id] = true;
+			if (doing !== id || !current) return 1;
+			try { current.abort(); return 1; } catch (e) { return 0; }
+		},
+		aside: function(id, text) { queue(function() { return run('readwrite', function(s) { return s.put(text, 'torn'); }).then(function() { return ''; }); }, id); },
 		put: function(id, text) { queue(function() { return run('readwrite', function(s) { return s.put(text, 'now'); }).then(function() { return ''; }); }, id); },
 		take: function(id) { queue(function() { return run('readonly', function(s) { return s.get('now'); }); }, id); }
 	};
@@ -123,6 +130,16 @@ static func take() -> Ticket:
 	return t
 
 
+## Keep a record we can't make sense of, beside the walk, so a new walk can be saved without destroying it.
+static func aside(text: String) -> Ticket:
+	var t := Ticket.new()
+	if stand_in != null:
+		stand_in.aside(text, t)
+	else:
+		_ask(t, "aside(%d, %s)", text)
+	return t
+
+
 static func _ask(t: Ticket, call: String, text) -> void:
 	if _done_cb == null:
 		_done_cb = JavaScriptBridge.create_callback(_answer)
@@ -142,17 +159,23 @@ static func _answer(args: Array) -> void:
 
 
 ## Wait for the browser's word. True only if it said yes. The page's script calls off a stuck write itself and
-## reports it; give_up is for no answer even from that. The ticket is then retired: a late word changes nothing.
+## reports it; give_up is for no answer even from that. Then it's called off, so it can't land after the player was
+## told it hadn't. If the browser is already finishing it, that can't be done: wait once more for what it says.
 static func sure(node: Node, t: Ticket) -> bool:
 	var from := Time.get_ticks_msec()
+	var finishing := false
 	while not t.done:
 		if not node.is_inside_tree():
 			return false
 		if (Time.get_ticks_msec() - from) / 1000.0 >= give_up:
 			var id = _open.find_key(t)
 			if id != null:
+				var off = JavaScriptBridge.eval("window.lmStreet.drop(%d)" % id, true)
+				if off == 0 and not finishing:
+					finishing = true
+					from = Time.get_ticks_msec()
+					continue
 				_open.erase(id)
-				JavaScriptBridge.eval("window.lmStreet.drop(%d)" % id, true)
 			t.settle(false)
 			break
 		await node.get_tree().process_frame

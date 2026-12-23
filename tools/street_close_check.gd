@@ -30,6 +30,17 @@ class SlowBrowser extends RefCounted:
 		else:
 			on_its_way.append([text, t])
 
+	var torn := ""
+
+	var refuse_aside := false
+
+	func aside(text: String, t) -> void:
+		if refuse_aside:
+			t.settle(false)
+		else:
+			torn = text
+			t.settle(true)
+
 	func take(t) -> void:
 		if refuses:
 			t.settle(false)
@@ -277,6 +288,24 @@ func _go() -> void:
 	web.stored = Store.GONE
 	await at_the_title()
 	say(await until(func(): return button("BEGIN") != null) and button("CONTINUE") == null, "a walk that was given up stays given up")
+
+	Run.reset()
+	Run.save()
+	web.land()
+	await at_the_title()
+	say(await until(func(): return button("BEGIN") != null) and web.torn == "" and not Run.torn, "a first night barely begun: BEGIN, and nothing called damaged")
+	for text in ["not a walk at all", held.replace("chapter=4", "chapter=9"), "[run]\nchapter=4\nmark={\"pos\": 3}\n", "[run]\nchapter=1\nmark=\"x\"\ndawn=\"y\"\n"]:
+		web.torn = ""
+		web.stored = text
+		web.refuses = false
+		await at_the_title()
+		say(await until(func(): return button("BEGIN") != null) and button("CONTINUE") == null and web.torn == text and Run.torn, "a damaged place: kept beside, and the title says so")
+	web.stored = "not a walk at all"
+	web.torn = ""
+	web.refuse_aside = true
+	await at_the_title()
+	say(await until(func(): return button("PLAY WITHOUT SAVING") != null) and Run.hands_off, "a damaged place that can't be kept beside: a card, and nothing is written over it")
+	web.refuse_aside = false
 
 	print("BROWSER, no answer at all")
 	Store.give_up = 0.5

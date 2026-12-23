@@ -88,6 +88,9 @@ class Browser {
 	}
 
 	async js(code) { return (await this.send("Runtime.evaluate", { expression: code, returnByValue: true })).result.value; }
+	async store(work) { return (await this.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `new Promise(function(yes, no) {
+		var r = indexedDB.open('lethemoor-street'); r.onerror = no; r.onsuccess = function() { var d = r.result, t = d.transaction('walk', 'readwrite', {durability: 'strict'}), s = t.objectStore('walk');
+			var q = ${work}; t.oncomplete = function() { d.close(); yes(q.result); }; t.onabort = no; }; })` })).result.value; }
 	async shown() { return { scene: "", buttons: {}, ...(await this.js("window.lmShown || {}")) }; }
 
 	async until(what, name, secs = 90) {
@@ -142,6 +145,14 @@ async function bell(night) {
 		await b.until(s => s.status === "The bell.", "the bell");
 		const s = await reopen(b);
 		say(s.scene === "street_dawn" && s.chapter === night, `night ${night}: closed the moment it reads "The bell.", CONTINUE opens the dawn (${s.scene}, night ${s.chapter})`);
+		if (night === 4) return;
+		await b.kill();
+		await b.open();
+		await b.press("BEGIN AGAIN");
+		await b.until(s => s.scene === "street", "the first night, begun again");
+		await b.kill();
+		await b.open();
+		say(!("CONTINUE" in b.last.buttons), "begun again, closed the moment the street opens: the old walk doesn't come back");
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
@@ -181,6 +192,19 @@ async function refused() {
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
+// A record that makes no sense: a new walk, and the old record kept beside it.
+async function torn() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		await b.store("s.put('not a walk at all', 'now')");
+		await b.kill();
+		await b.open();
+		const kept = await b.store("s.get('torn')");
+		say(!("CONTINUE" in b.last.buttons) && kept === "not a walk at all", `a damaged place: BEGIN, and the record is kept beside ("${kept}")`);
+	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
+
 async function answers() {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
 	const steps = [["THE NIGHT THE LAMPS WERE LIT", "7"], ["7", "YES"], ["YES", "COPY THEM"]];
@@ -211,7 +235,7 @@ for (const r of renderers) {
 	console.log(`WebGL 2 with ${r.join(" ")}: ${gl ?? "none"}`);
 	if (gl) break;
 }
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["answers", answers]];
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); if (/the title/.test(e.message)) { console.log("  the game never got going, so the rest can't run"); break; } }

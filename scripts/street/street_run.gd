@@ -59,6 +59,9 @@ static var going_on := false    # the player has been told and chose to play on
 static var hands_off := false   # there may be a saved walk we couldn't read: write nothing over it
 
 
+static var torn := false        # a saved walk was there but made no sense: it's been put aside
+
+
 static func _put(text: String) -> Store.Ticket:
 	var t := Store.Ticket.new()
 	if hands_off:
@@ -108,6 +111,7 @@ static func recall(node: Node) -> Found:
 		return Found.WALK if restore() else Found.NOTHING
 	hands_off = false
 	going_on = false
+	torn = false
 	var t: Store.Ticket = Store.take()
 	if not await sure(node, t):
 		hands_off = true
@@ -116,17 +120,40 @@ static func recall(node: Node) -> Found:
 	unkept = false
 	if t.text == "":
 		return Found.WALK if restore() else Found.NOTHING
-	return Found.WALK if t.text != Store.GONE and _read(t.text) else Found.NOTHING
+	if t.text == Store.GONE:
+		return Found.NOTHING
+	if _read(t.text):
+		return Found.WALK
+	if _too_early(t.text):
+		return Found.NOTHING
+	# damaged, or from a build we don't know: saving goes on only once that record is safe beside the new one
+	if not await sure(node, Store.aside(t.text)):
+		hands_off = true
+		unkept = true
+		return Found.UNREADABLE
+	torn = true
+	return Found.NOTHING
+
+
+## A sound record of a first night that hasn't got to anything worth going back to.
+static func _too_early(text: String) -> bool:
+	var c := ConfigFile.new()
+	if c.parse(text) != OK:
+		return false
+	var ch = c.get_value("run", "chapter", 0)
+	var mk = c.get_value("run", "mark", 0)
+	var dw = c.get_value("run", "dawn", 0)
+	return ch is int and ch == 1 and mk is Dictionary and mk.is_empty() and dw is bool and not dw
 
 
 static func _read(text: String) -> bool:
 	var c := ConfigFile.new()
 	if c.parse(text) != OK:
 		return false
-	var ch = c.get_value("run", "chapter", 1)
+	var ch = c.get_value("run", "chapter", 0)
 	var mk = c.get_value("run", "mark", {})
-	var dw: bool = c.get_value("run", "dawn", false) == true
-	if not ch in [1, 4] or not mk is Dictionary or (ch == 1 and mk.is_empty() and not dw):
+	var dw: bool = _yes(c, "dawn")
+	if not ch is int or not ch in [1, 4] or not mk is Dictionary or (ch == 1 and mk.is_empty() and not dw):
 		return false
 	for k in ["pos", "facing", "oil", "hook", "letters"]:
 		if not mk.is_empty() and not mk.has(k):
@@ -134,9 +161,9 @@ static func _read(text: String) -> bool:
 	chapter = ch
 	mark = mk
 	dawn = dw
-	coin = c.get_value("run", "coin", false) == true
-	offered = c.get_value("run", "offered", false) == true
-	asking = dw and ch == 4 and c.get_value("run", "asking", false) == true
+	coin = _yes(c, "coin")
+	offered = _yes(c, "offered")
+	asking = dw and ch == 4 and _yes(c, "asking")
 	if asking:
 		scarier = str(c.get_value("run", "scarier", ""))
 		fun = clampi(int(c.get_value("run", "fun", 0)), 0, 10)
@@ -147,6 +174,12 @@ static func _read(text: String) -> bool:
 			pair[1][1] = got[1]
 			pair[1][4] = got[4]
 	return true
+
+
+## A record can hold anything: comparing text with true is an error, not a no.
+static func _yes(c: ConfigFile, key: String) -> bool:
+	var v = c.get_value("run", key, false)
+	return v is bool and v
 
 
 static func next_scene() -> String:

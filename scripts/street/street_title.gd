@@ -56,6 +56,15 @@ func _ready() -> void:
 	if not is_inside_tree():
 		return
 	var kept := found == Run.Found.WALK
+	if Run.torn:
+		var sorry := Label.new()
+		sorry.text = "Your saved place was damaged and won't open. This starts a new walk."
+		sorry.add_theme_font_size_override("font_size", 19)
+		sorry.add_theme_color_override("font_color", UI.AMBER)
+		sorry.add_theme_font_override("font", UI.body())
+		sorry.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sorry.autowrap_mode = TextServer.AUTOWRAP_WORD
+		box.add_child(sorry)
 	if kept:
 		begin = _button("CONTINUE", true, func():
 			_still()
