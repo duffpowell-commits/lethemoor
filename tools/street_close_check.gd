@@ -13,6 +13,7 @@ const Run = preload("res://scripts/street/street_run.gd")
 const Store = preload("res://scripts/street/street_store.gd")
 const Notice = preload("res://scripts/street/street_notice.gd")
 const TITLE := "res://scenes/street_title.tscn"
+const MARK := "[run]\nchapter=1\ndawn=false\nmark={\"pos\": %s, \"facing\": Vector2i(1, 0), \"oil\": 40, \"hook\": 0, \"letters\": [], \"setting\": 1}\n"
 const OWN := "user://street_close_check.cfg"
 
 
@@ -38,11 +39,11 @@ class SlowBrowser extends RefCounted:
 
 	var refuse_aside := false
 
-	func aside(text: String, t) -> void:
+	func aside(t) -> void:
 		if refuse_aside:
 			t.settle(false)
 		else:
-			torn = text
+			torn = stored
 			t.settle(true)
 
 	func take(t) -> void:
@@ -298,12 +299,16 @@ func _go() -> void:
 	await at_the_title()
 	say(await until(func(): return button("BEGIN") != null) and button("CONTINUE") == null, "a walk that was given up stays given up")
 
+	web.stored = MARK % "Vector2i(10, 15)"
+	await at_the_title()
+	say(await until(func(): return button("CONTINUE") != null) and not Run.torn, "a sound halfway mark: CONTINUE")
 	Run.reset()
 	Run.save()
 	web.land()
 	await at_the_title()
 	say(await until(func(): return button("BEGIN") != null) and web.torn == "" and not Run.torn, "a first night barely begun: BEGIN, and nothing called damaged")
-	for text in ["not a walk at all", held.replace("chapter=4", "chapter=9"), "[run]\nchapter=4\nmark={\"pos\": 3}\n", "[run]\nchapter=1\nmark=\"x\"\ndawn=\"y\"\n"]:
+	for text in ["not a walk at all", held.replace("chapter=4", "chapter=9"), "[run]\nchapter=4\nmark={\"pos\": 3}\n", "[run]\nchapter=1\nmark=\"x\"\ndawn=\"y\"\n",
+			MARK % "Vector2i(0, 0)", MARK % "\"here\""]:
 		web.torn = ""
 		web.stored = text
 		web.refuses = false

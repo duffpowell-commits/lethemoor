@@ -3,6 +3,7 @@ extends RefCounted
 ## Kept on the phone too, so a call or a closed app doesn't cost you the first night.
 
 const Store = preload("res://scripts/street/street_store.gd")
+const Room = preload("res://scripts/sim/room.gd")
 
 static var chapter := 1
 static var mark := {}               # halfway through this night (street_night.gd mark_state)
@@ -127,7 +128,7 @@ static func recall(node: Node) -> Found:
 	if _too_early(t.text):
 		return Found.NOTHING
 	# damaged, or from a build we don't know: saving goes on only once that record is safe beside the new one
-	if not await sure(node, Store.aside(t.text)):
+	if not await sure(node, Store.aside()):
 		hands_off = true
 		unkept = true
 		return Found.UNREADABLE
@@ -155,9 +156,8 @@ static func _read(text: String) -> bool:
 	var dw: bool = _yes(c, "dawn")
 	if not ch is int or not ch in [1, 4] or not mk is Dictionary or (ch == 1 and mk.is_empty() and not dw):
 		return false
-	for k in ["pos", "facing", "oil", "hook", "letters"]:
-		if not mk.is_empty() and not mk.has(k):
-			return false
+	if not mk.is_empty() and not _good_mark(ch, mk):
+		return false
 	chapter = ch
 	mark = mk
 	dawn = dw
@@ -166,14 +166,27 @@ static func _read(text: String) -> bool:
 	asking = dw and ch == 4 and _yes(c, "asking")
 	if asking:
 		scarier = str(c.get_value("run", "scarier", ""))
-		fun = clampi(int(c.get_value("run", "fun", 0)), 0, 10)
+		fun = clampi(c.get_value("run", "fun"), 0, 10) if c.get_value("run", "fun", null) is int else 0
 		again = str(c.get_value("run", "again", ""))
 	for pair in [["falls", falls], ["turns", turns], ["secs", secs]]:
 		var got = c.get_value("run", pair[0], {})
-		if got is Dictionary and got.has(1) and got.has(4):
+		if got is Dictionary and _number(got.get(1)) and _number(got.get(4)):
 			pair[1][1] = got[1]
 			pair[1][4] = got[4]
 	return true
+
+
+static func _number(v) -> bool:
+	return v is int or v is float
+
+
+## Halfway through a night: everything the street needs to put you back, and a place you can stand.
+static func _good_mark(ch: int, mk: Dictionary) -> bool:
+	var pos = mk.get("pos")
+	if not pos is Vector2i or not mk.get("facing") is Vector2i or not mk.get("oil") is int or not mk.get("hook") is int \
+			or not mk.get("letters") is Array or not mk.get("setting", 0) is int or not mk.get("setting", 0) in [0, 1, 2]:
+		return false
+	return mk.facing.length_squared() == 1 and not Room.parse(FileAccess.get_file_as_string("res://rooms/street_%d.txt" % ch)).is_wall(pos)
 
 
 ## A record can hold anything: comparing text with true is an error, not a no.

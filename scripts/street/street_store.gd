@@ -25,10 +25,11 @@ class Ticket extends RefCounted:
 		settled.emit()
 
 
-## Tests put a stand-in here: anything with put(text, ticket), take(ticket) and aside(text, ticket).
+## Tests put a stand-in here: anything with put(text, ticket), take(ticket) and aside(ticket).
 static var stand_in = null
 static var give_up := 15.0  # seconds without a word even from our own script in the page: a refusal, not a yes
 const ELSEWHERE := "elsewhere"   # a refused ticket's text: another tab has moved the walk on
+const UNSURE := "unsure"         # and: the browser began to store it and hasn't said how that went
 const GONE := "-"           # written over a walk that was given up, so an older copy can't come back
 
 static var _open := {}      # id -> Ticket, until the browser answers
@@ -62,7 +63,9 @@ const JS := """
 		return opening;
 	}
 	var current = null, dropped = {};
-	var mine = {};      // every record this tab has read or written: any other one is another tab's
+	// Every write carries a number no other write ever had. What the text says can come round again (two walks
+	// begin alike); this can't. This tab may write over the one it last read, or over its own.
+	var me = Date.now().toString(36) + Math.random().toString(36).slice(2), wrote = 0, seen = '', mine = {};
 	function run(mode, work, again) {
 		return open().then(function(d) {
 			if (dropped[doing]) throw new Error('dropped');   // given up on while the store was opening
@@ -73,8 +76,9 @@ const JS := """
 				current = tx;
 				var req = work(tx.objectStore('walk'), tx);
 				var last, clock = setTimeout(function() {
-					// ask for it to be undone, then believe whichever answer comes: undone, or done after all
-					try { tx.abort(); } catch (e) {}
+					// Ask for it to be undone. If the browser says it's too late for that, it's finishing it: only its
+					// own answer counts then, however long it takes, and the next save waits behind it.
+					try { tx.abort(); } catch (e) { return; }
 					last = setTimeout(function() { try { d.close(); } catch (e) {} if (db === d) db = null; no(new Error('no answer')); }, WAIT / 4);
 				}, WAIT);
 				function stop() { clearTimeout(clock); clearTimeout(last); }
@@ -102,21 +106,34 @@ const JS := """
 			if (doing !== id || !current) return 1;
 			try { current.abort(); return 1; } catch (e) { return 0; }
 		},
-		aside: function(id, text) { queue(function() { return run('readwrite', function(s) { return s.put(text, 'torn'); }).then(function() { return ''; }); }, id); },
-		// look and write in one transaction: if another tab has moved the walk on, leave it alone and say so
-		put: function(id, text) { queue(function() { return run('readwrite', function(s, tx) {
+		// the record as the browser holds it, whatever it is, copied beside the walk
+		aside: function(id) { queue(function() { return run('readwrite', function(s) {
 			var held = s.get('now');
-			held.onsuccess = function() {
-				if (held.result !== undefined && !mine['=' + held.result]) { tx.elsewhere = true; tx.abort(); return; }
-				mine['=' + text] = true;
-				s.put(text, 'now');
-			};
+			held.onsuccess = function() { s.put(held.result, 'torn'); };
 			return {result: ''};
 		}); }, id); },
-		take: function(id) { queue(function() { return run('readonly', function(s) { return s.get('now'); }).then(function(v) {
-			if (v !== undefined) mine['=' + v] = true;
-			return v;
-		}); }, id); }
+		// look and write in one transaction: if another tab has written since, leave it alone and say so
+		put: function(id, text) {
+			var rev = me + ':' + (++wrote);
+			queue(function() { return run('readwrite', function(s, tx) {
+				var held = s.get('rev');
+				held.onsuccess = function() {
+					var now = held.result === undefined ? '' : held.result;
+					if (now !== seen && !mine[now]) { tx.elsewhere = true; tx.abort(); return; }
+					mine[rev] = true;
+					s.put(text, 'now');
+					s.put(rev, 'rev');
+				};
+				return {result: ''};
+			}).then(function(v) { seen = rev; return v; }); }, id);
+		},
+		take: function(id) { queue(function() {
+			var rev;
+			return run('readonly', function(s) { rev = s.get('rev'); return s.get('now'); }).then(function(v) {
+				seen = rev.result === undefined ? '' : rev.result;
+				return v === undefined ? '' : typeof v === 'string' && v !== '' ? v : '?';   // something is there, but it's no walk
+			});
+		}, id); }
 	};
 })();
 """
@@ -145,12 +162,12 @@ static func take() -> Ticket:
 
 
 ## Keep a record we can't make sense of, beside the walk, so a new walk can be saved without destroying it.
-static func aside(text: String) -> Ticket:
+static func aside() -> Ticket:
 	var t := Ticket.new()
 	if stand_in != null:
-		stand_in.aside(text, t)
+		stand_in.aside(t)
 	else:
-		_ask(t, "aside(%d, %s)", text)
+		_ask(t, "aside(%d)", null)
 	return t
 
 
@@ -190,7 +207,7 @@ static func sure(node: Node, t: Ticket) -> bool:
 					from = Time.get_ticks_msec()
 					continue
 				_open.erase(id)
-			t.settle(false)
+			t.settle(false, UNSURE if finishing else "")
 			break
 		await node.get_tree().process_frame
 	return t.ok

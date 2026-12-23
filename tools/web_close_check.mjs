@@ -49,6 +49,22 @@ class Browser {
 			page = (await (await fetch(`http://127.0.0.1:${at}/json/list`)).json()).find(t => t.type === "page" && t.url === address);
 			if (!page) await nap(100);
 		}
+		this.at = at;
+		await this.join(page);
+	}
+
+	// A second tab in the same browser. Only the tab in front is drawn, so only that one plays.
+	async tab() {
+		const t = new Browser(this.profile);
+		Object.assign(t, { proc: this.proc, gone: this.gone, at: this.at });
+		await t.join(await (await fetch(`http://127.0.0.1:${this.at}/json/new?${home}`, { method: "PUT" })).json());
+		await t.front();
+		await t.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title in the second tab", 100);
+		return t;
+	}
+	front() { return this.send("Page.bringToFront"); }
+
+	async join(page) {
 		this.ws = new WebSocket(page.webSocketDebuggerUrl);
 		await new Promise((ok, no) => { this.ws.onopen = ok; this.ws.onerror = no; });
 		this.ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { this.asked.get(d.id)?.(d); this.asked.delete(d.id); }
@@ -205,21 +221,31 @@ async function torn() {
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
-// Another tab moves the walk on (here: gives it up) while this one plays. Written straight into the browser's
-// store, as another tab's would be; it isn't a second tab.
-async function elsewhere() {
+// Two real tabs. The second begins again; what it saves reads just like what the first one saved at the start.
+// The first is a step from the bell: it must not put its walk back over the new one.
+async function tabs() {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
 	try {
 		await b.open();
 		await b.go("bell1", s => beside(s) && s.chapter === 1, "the step before the bell");
 		await nap(3000);
-		await b.store("s.put('-', 'now')");
+		const first = await b.store("s.get('now')");
+		const c = await b.tab();
+		await c.press("BEGIN");
+		await c.until(s => s.scene === "street" && s.at && !s.busy, "the first night in the second tab");
+		await nap(1000);
+		const second = await b.store("s.get('now')");
+		say(first === second, "two tabs: the second begins again, and its record reads just like the first's");
+		await b.front();
+		await nap(1000);
 		await b.swipeUp();
-		const s = await b.until(s => "TRY AGAIN" in s.buttons, "the card that says another tab has it");
-		say(s.status !== "The bell.", `the walk moved on in another tab: the game asks, and the bell hasn't rung (reads "${s.status}")`);
+		const s = await b.until(s => "TRY AGAIN" in s.buttons || s.status === "The bell.", "an answer from the first tab");
+		say("TRY AGAIN" in s.buttons && s.status !== "The bell.", `the first tab reaches the bell: it asks, and the bell hasn't rung (reads "${s.status}")`);
+		say(await b.store("s.get('now')") === second, "and the second tab's walk is untouched");
+		await c.ws.close();
 		await b.kill();
 		await b.open();
-		say(!("CONTINUE" in b.last.buttons), "opened again: the walk that was given up elsewhere stays given up");
+		say(!("CONTINUE" in b.last.buttons), "opened again: the old walk isn't back");
 	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
 }
 
@@ -253,7 +279,7 @@ for (const r of renderers) {
 	console.log(`WebGL 2 with ${r.join(" ")}: ${gl ?? "none"}`);
 	if (gl) break;
 }
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["another tab", elsewhere], ["answers", answers]];
+const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["two tabs", tabs], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); if (/the title/.test(e.message)) { console.log("  the game never got going, so the rest can't run"); break; } }
