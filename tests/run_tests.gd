@@ -1328,3 +1328,353 @@ func test_atmosphere_yields_to_stationary_hunting_thrall() -> void:
 	g.thralls[0].target = g.hunter
 	check(Audio.behind(g).is_empty() and Audio.heard(g, g.positions()).is_empty(), "stationary thrall is not a moved or behind cue")
 	check(Audio.atmosphere_conflicts(g, [], g.positions()), "within-earshot pursuing thrall has a shuffle priority even when stationary")
+
+
+# ---------------------------------------------------------------- The Same Street Twice (scripts/street)
+
+const Street = preload("res://scripts/street/street_night.gd")
+
+
+## One step or turn along the shortest way to `to`, round anyone in the road.
+func _street_step(g, to: Vector2i) -> Array:
+	var path: Array = g.room.path_in(g.room.reachable(g.hunter, 999, g.live_positions()), g.hunter, to)
+	if path.size() < 2:
+		path = g.room.path_in(g.room.reachable(g.hunter, 999), g.hunter, to)
+	if path.size() < 2:
+		return g.wait()
+	var d: Vector2i = path[1] - g.hunter
+	if d == g.facing:
+		var at: int = g.hook_target()
+		if g.hook_wear > 0 and at >= 0 and not g.thralls[at].waits and not g.thralls[at].gathered and g.thralls[at].stun == 0:
+			return g.hook()
+		var was: int = g.turn
+		var ev: Array = g.step_dir(d)
+		return ev if g.turn != was else g.wait()
+	return g.turn_by(1 if Vector2i(-g.facing.y, g.facing.x) == d else -1)
+
+
+func _street_turn_round(g) -> Array:
+	g.about = true
+	g.turned = false
+	var ev: Array = g.turn_by(1)
+	ev += g.turn_by(1)
+	g.about = false
+	return ev
+
+
+## In the lane, light up and walking backwards, until somebody holds out a hand.
+func _street_to_the_hand(g) -> void:
+	g.hunter = Vector2i(11, 15)
+	g.facing = Vector2i.RIGHT
+	g.set_lantern(0)
+	g.fog.update(g.lights())
+	for i in 3:
+		g.step_dir(Vector2i.RIGHT)
+	_street_turn_round(g)
+	g.set_lantern(1)
+	for i in 12:
+		if g.act == Street.Act.FARE or g.over():
+			return
+		g.step_dir(-g.facing)
+
+
+func test_street_is_the_second_choice() -> void:
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://branding/studio_boot.tscn", "Lethemoor's own title opens first")
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	check(presets.get_value("preset.1.options", "package/unique_name") == "com.duffpowell.lethemoor" and presets.get_value("preset.1.options", "package/name") == "Lethemoor", "the phone app is still Lethemoor's")
+
+
+func test_street_same_walls() -> void:
+	var a = Street.begin(1)
+	var b = Street.begin(4)
+	var same := true
+	for y in a.room.size.y:
+		for x in a.room.size.x:
+			same = same and a.room.is_wall(Vector2i(x, y)) == b.room.is_wall(Vector2i(x, y))
+	check(same, "both nights walk the very same street")
+	check(a.hunter == b.hunter and a.room.bells == b.room.bells, "from the same door to the same bell")
+
+
+func test_street_turning() -> void:
+	var a = Street.begin(1)
+	a.turn_by(1)
+	check(a.oil == Street.START[1], "night one: a turn costs no oil")
+	a.step_dir(a.open_way(a.hunter))
+	check(a.oil == Street.START[1] - 1, "but a step does")
+	var b = Street.begin(1)
+	var f: Vector2i = b.facing
+	_street_turn_round(b)
+	check(b.facing == -f and b.turn == 1, "turning round is one turn")
+
+
+func test_street_waiting_ones() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	for i in 40:
+		if g.hunter == Vector2i(10, 20):
+			break
+		_street_step(g, Vector2i(10, 20))
+	var home: Array = g.thralls.filter(func(t): return t.waits)
+	for i in 6:
+		g.wait()
+	check(home.all(func(t): return t.waits and t.pos == t.home), "shut lantern: they keep to their lamps")
+	check(g.oil == Street.START[4], "and the oil keeps")
+	g.set_lantern(1)
+	var one: Dictionary = g.thralls[g.thrall_at(Vector2i(10, 18))]
+	check(one.lifted and one.waits, "open it near one and its head comes up first")
+	g.set_lantern(0)
+	g.wait()
+	check(one.waits and not one.lifted, "shut it in time and the head goes down again")
+	g.set_lantern(1)
+	g.wait()
+	g.wait()
+	check(not one.waits, "leave it open and it comes")
+
+
+func test_street_bride_moves_unwatched() -> void:
+	var g = Street.begin(4)
+	g.hunter = Vector2i(11, 15)
+	g.facing = Vector2i.RIGHT
+	g.set_lantern(0)
+	g.fog.update(g.lights())
+	for i in 3:
+		g.step_dir(Vector2i.RIGHT)
+	check(g.act == Street.Act.LANE and not g.thralls[g.bride].gone, "she is behind you in the lane")
+	_street_turn_round(g)
+	g.set_lantern(2)
+	g.wait()
+	var at: Vector2i = g.thralls[g.bride].pos
+	for i in 8:
+		g.wait()
+	check(g.thralls[g.bride].pos == at and not g.dead, "light on her and your eyes on her: she can't move")
+	g.set_lantern(0)
+	for i in 8:
+		g.wait()
+	check(g.dead and g.killer == "stalker", "shut your lantern and she has you")
+
+
+func test_street_the_open_hand() -> void:
+	var g = Street.begin(4)
+	_street_to_the_hand(g)
+	check(g.act == Street.Act.FARE and g.fare_offered and not g.dead, "you back into them and a hand opens")
+	check(g.facing == Vector2i.RIGHT, "and you're facing it")
+	check(g.thralls[g.bride].gone, "she won't come where they are")
+	check(g.can_take_coin() and g.take_coin() and not g.can_take_coin(), "one coin, once")
+	var here: Vector2i = g.hunter
+	g.step_dir(Vector2i.RIGHT)
+	check(g.hunter == here and g.why_blocked == "fare", "they don't move for an open lantern")
+	g.set_lantern(0)
+	g.step_dir(Vector2i.RIGHT)
+	check(g.hunter == Street.MOUTH and not g.dead, "shut it and they let you between them")
+	var open = Street.begin(4)
+	_street_to_the_hand(open)
+	for i in Street.PATIENCE:
+		open.wait()
+	check(open.act == Street.Act.FOLLOW, "stand there with it open and they close in")
+
+
+func test_street_halfway_mark() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	var ev: Array = []
+	for i in 60:
+		if g.hunter == Street.LANE_DOOR or g.over():
+			break
+		ev = _street_step(g, Street.LANE_DOOR)
+	check("mark" in ev and g.marked, "the lane door is the halfway mark")
+	g.oil = 9
+	var again = Street.begin(4, "", g.mark_state())
+	check(again.hunter == Street.LANE_DOOR and again.oil == Street.MARK_OIL, "you start again there, with oil enough")
+	check(again.act == Street.Act.LAMPS and not again.dead, "and the lane still ahead of you")
+
+
+func test_street_can_be_walked() -> void:
+	var g = Street.begin(1)
+	for i in 120:
+		if g.over():
+			break
+		_street_step(g, g.room.bells[0])
+	check(g.rang, "night one: walk, hook what comes, ring the bell (turn %d, oil %d)" % [g.turn, g.oil])
+	var h = Street.begin(4)
+	h.set_lantern(0)
+	for i in 60:
+		if h.over() or h.hunter == Vector2i(13, 15):
+			break
+		_street_step(h, Vector2i(13, 15))
+	_street_turn_round(h)
+	h.set_lantern(1)
+	for i in 12:
+		if h.over() or h.act == Street.Act.FARE:
+			break
+		h.step_dir(-h.facing)
+	h.set_lantern(0)
+	for i in 80:
+		if h.over():
+			break
+		_street_step(h, h.room.bells[0])
+	check(h.rang and h.fare_offered, "night four: shut, look back, back away, go between them, ring (turn %d, oil %d, %s)" % [h.turn, h.oil, h.cause])
+
+
+## Vig/Codex review of 004d528: each of these failed on that build.
+const StreetRun = preload("res://scripts/street/street_run.gd")
+
+
+## The save tests write to their own file, so a player's walk on this machine is never touched, pass or fail.
+func _street_save_begin() -> void:
+	StreetRun.file = "user://street_under_test.cfg"
+	StreetRun.forget()
+	StreetRun.reset()
+
+
+func _street_save_end() -> void:
+	StreetRun.forget()
+	StreetRun.reset()
+	StreetRun.file = "user://street.cfg"
+
+
+func test_street_win_is_kept() -> void:
+	var real := FileAccess.get_file_as_string("user://street.cfg") if FileAccess.file_exists("user://street.cfg") else "none"
+	_street_save_begin()
+	for ch in [1, 4]:
+		StreetRun.reset()
+		StreetRun.chapter = ch
+		var g = Street.begin(ch)
+		g.hunter = Vector2i(27, 5)
+		g.facing = Vector2i.RIGHT
+		for t in g.thralls:
+			t.gone = true
+		g.step_dir(Vector2i.RIGHT)
+		check(g.rang, "night %d: the bell" % ch)
+		g.coin = ch == 4
+		g.fare_offered = ch == 4
+		StreetRun.win(g, 60.0)
+		StreetRun.reset()              # the app is closed
+		check(StreetRun.restore(), "night %d: there is something to continue" % ch)
+		check(StreetRun.chapter == ch and StreetRun.next_scene() == StreetRun.DAWN, "night %d: Continue opens the dawn after it" % ch)
+		check(StreetRun.coin == (ch == 4) and StreetRun.offered == (ch == 4), "night %d: with what you carried" % ch)
+		check(StreetRun.secs[ch] == 60.0 and StreetRun.turns[ch] == 1, "night %d: and the time it took" % ch)
+	StreetRun.reset()
+	StreetRun.save()
+	check(not StreetRun.restore(), "a night barely begun is nothing to continue")
+	_street_save_end()
+	var after := FileAccess.get_file_as_string("user://street.cfg") if FileAccess.file_exists("user://street.cfg") else "none"
+	check(real == after, "the player's own save is untouched")
+
+
+func test_street_answers_are_kept() -> void:
+	_street_save_begin()
+	StreetRun.chapter = 4
+	StreetRun.dawn = true
+	StreetRun.asking = true
+	StreetRun.scarier = "lamps"
+	StreetRun.fun = 7
+	StreetRun.save()
+	StreetRun.reset()
+	check(StreetRun.restore() and StreetRun.asking, "closed halfway through the questions")
+	check(StreetRun.scarier == "lamps" and StreetRun.fun == 7 and StreetRun.again == "", "two answers kept, the third still to ask")
+	_street_save_end()
+
+
+func test_street_only_looking_back_calls_them() -> void:
+	for look in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT]:
+		var g = Street.begin(4)
+		g.hunter = Vector2i(11, 15)
+		g.facing = Vector2i.RIGHT
+		g.set_lantern(0)
+		g.fog.update(g.lights())
+		for i in 3:
+			g.step_dir(Vector2i.RIGHT)
+		g.set_lantern(1)
+		if look == Vector2i.LEFT:
+			_street_turn_round(g)
+		else:
+			g.turn_by(-1 if look == Vector2i.UP else 1)
+		check(g.facing == look, "turned to %s" % look)
+		check((g.act == Street.Act.GATHERED) == (look == Vector2i.LEFT), "facing %s in the lane: gathered only when you look back down it" % look)
+
+
+func test_street_gathering_needs_the_lane() -> void:
+	for off in [Vector2i(14, 14), Vector2i(14, 16)]:
+		var g = Street.begin(4)
+		g.act = Street.Act.LANE
+		g.thralls[g.bride].gone = false
+		g.hunter = off
+		g.facing = Vector2i.LEFT
+		g.set_lantern(1)
+		g._direct([])
+		check(g.act == Street.Act.LANE, "looking west from %s, off the lane's row, calls nobody" % off)
+		g.hunter = Vector2i(14, 15)
+		g._direct([])
+		check(g.act == Street.Act.GATHERED, "the same look from the lane does")
+
+
+func test_street_bride_waits_for_room() -> void:
+	var g = Street.begin(4)
+	g.set_lantern(0)
+	g.hunter = Vector2i(12, 15)
+	g.facing = Vector2i.RIGHT
+	var other: Dictionary = g.thralls[0]
+	other.waits = false
+	other.pos = Vector2i(9, 15)
+	var ev: Array = []
+	g._direct(ev)
+	check(g.act == Street.Act.LAMPS and g.thralls[g.bride].gone and ev.is_empty(), "somebody is standing where she'd be: not yet")
+	other.pos = Vector2i(5, 20)
+	g._direct(ev)
+	check(g.act == Street.Act.LANE and g.thralls[g.bride].pos == Vector2i(9, 15) and "silk" in ev, "the tile is free: she comes")
+
+
+func test_street_last_oil() -> void:
+	var g = Street.begin(1)
+	g.oil = 1
+	g.turn_by(1)
+	check(g.oil == 1, "a free turn leaves the last oil alone")
+	check(g.fog.get_state(g.hunter + g.open_way(g.hunter)) == Fog.LIT, "and the street stays lit through it")
+	var b = Street.begin(1)
+	b.oil = 5
+	_street_turn_round(b)
+	check(b.oil == 5, "turning round is free on night one")
+	b.step_dir(b.open_way(b.hunter))
+	check(b.oil == 4, "and the step after it is not")
+	var lamp = Street.begin(4)
+	lamp.hunter = Vector2i(4, 24)
+	lamp.oil = 1
+	var ev: Array = lamp.wait()
+	check(lamp.oil == 1 and not "out_of_oil" in ev, "in lamplight the last oil keeps, and never goes out for a moment")
+
+
+func test_street_nobody_shares_a_tile() -> void:
+	var g = Street.begin(4)
+	var waiter: Dictionary = g.thralls.filter(func(t): return t.waits)[0]
+	g._aside(true)
+	check(g.live_positions().has(waiter.pos) and g.thrall_at(waiter.pos) >= 0, "set aside for a rule, they still stand in the way")
+	g._aside(false)
+	# play it badly, light open, and look for two bodies on one tile
+	var shared := ""
+	for lantern in [0, 1, 2]:
+		var h = Street.begin(4)
+		h.set_lantern(lantern)
+		for i in 70:
+			if h.over():
+				break
+			_street_step(h, Vector2i(6, 17) if i < 25 else h.room.bells[0])
+			var at := {}
+			for t in h.thralls:
+				if t.gone:
+					continue
+				if at.has(t.pos):
+					shared = "turn %d at %s" % [h.turn, t.pos]
+				at[t.pos] = true
+	check(shared == "", "no two bodies on one tile (%s)" % shared)
+
+
+func test_street_patience_is_four_turns() -> void:
+	var g = Street.begin(4)
+	_street_to_the_hand(g)
+	g.wait()
+	g.wait()
+	g.wait()
+	check(g.act == Street.Act.FARE, "three turns with the light open: they stand (the turn the hand opened isn't one)")
+	g.wait()
+	check(g.act == Street.Act.FOLLOW, "the fourth is the last")

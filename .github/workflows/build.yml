@@ -157,6 +157,15 @@ jobs:
         with:
           name: lethemoor-apk
           path: build/android/lethemoor.apk
+      # Duff OK'd this test on Dec 22, 2026. It opens the web build in the runner's own Chrome, kills it the
+      # moment a bell or an answer counts, opens it again and checks the saved place. After the uploads, so a
+      # failing build can still be looked at; before the publish steps, so it never ships.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Close the web build suddenly and check the saved place
+        timeout-minutes: 10
+        run: node tools/web_close_check.mjs build/web
       - name: Publish to the "dev" release (main only)
         # One fixed release Duff can open on his phone: Releases -> dev -> tap the APK.
         if: github.ref == 'refs/heads/main'
