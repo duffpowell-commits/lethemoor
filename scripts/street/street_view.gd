@@ -758,5 +758,15 @@ func _load_hints() -> void:
 		map_north_up = cfg.get_value("controls", "map_north_up", false)
 
 
+## The buttons and the map are shared with One Night. Its hints aren't ours: this piece has none, and saving
+## that would switch them off there.
+func _save_hints() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://lethemoor.cfg")
+	cfg.set_value("controls", "pad", pad_on)
+	cfg.set_value("controls", "map_north_up", map_north_up)
+	cfg.save("user://lethemoor.cfg")
+
+
 func _save_record() -> void:
 	pass

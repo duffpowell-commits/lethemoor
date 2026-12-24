@@ -1,4 +1,6 @@
-# The Same Street Twice (test piece)
+# The Same Street Twice
+
+The second choice on Lethemoor's title, under BEGIN THE NIGHT (Duff, Dec 23, 2026).
 
 One set of streets, walked on two nights, with a short dawn between. It asks one question: can a place
 you already know frighten you again? At the end the player picks the scarier night, gives a score out
@@ -10,6 +12,8 @@ of ten and says if they'd walk another night. Nothing is sent until they send it
   unless your lantern is the brighter light. Chapel Lane has no lamps, and the bride walks in the dark.
 
 One Night (`scenes/fp_room.tscn`) doesn't use any of this.
+The button on its title opens `scenes/street_title.tscn`, and BACK there (or the phone's back button) returns.
+The two share the button and map settings, and nothing else: no record, no unlocks, no hints.
 
 ## Where it is
 - `scripts/street/street_night.gd` rules (no nodes, tested by `test_street_*`), on top of `scripts/sim/night.gd`.
@@ -39,8 +43,3 @@ One Night (`scenes/fp_room.tscn`) doesn't use any of this.
 - **The dead think your lantern is the ferry:** the coin and the open hand. Rules: `_offer`, `take_coin`,
   `Act.FARE`. Look: `_open_hand`. Words: `AFTER_FOUR` in `street_dawn.gd`.
 - **The town silenced the bell:** only hinted at, in the page on night four (`LAMPS` in `street_pages.gd`).
-
-## The packaging commit is not for main
-This branch makes CI's APK a separate app: package `com.duffpowell.lethemoor.street`, name "Same Street Twice",
-its own first scene, and no in-app updates (`lethemoor/test_piece`). Take that one commit out before any merge,
-or the main game's APK would become this test.

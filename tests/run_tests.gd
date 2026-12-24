@@ -1378,6 +1378,13 @@ func _street_to_the_hand(g) -> void:
 		g.step_dir(-g.facing)
 
 
+func test_street_is_the_second_choice() -> void:
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://branding/studio_boot.tscn", "Lethemoor's own title opens first")
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	check(presets.get_value("preset.1.options", "package/unique_name") == "com.duffpowell.lethemoor" and presets.get_value("preset.1.options", "package/name") == "Lethemoor", "the phone app is still Lethemoor's")
+
+
 func test_street_same_walls() -> void:
 	var a = Street.begin(1)
 	var b = Street.begin(4)

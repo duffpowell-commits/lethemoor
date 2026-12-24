@@ -8,7 +8,6 @@ var begin: Button
 
 func _ready() -> void:
 	Run.reset()
-	preload("res://scripts/street/street_probe.gd").attach(get_tree())
 	theme = UI.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
@@ -40,6 +39,13 @@ func _ready() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		box.add_child(l)
+	var back := _button("BACK", false, _back)
+	back.custom_minimum_size = Vector2(200, 54)
+	back.add_theme_font_size_override("font_size", 18)
+	add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE)
+	back.offset_top = -118
+	back.offset_bottom = -64
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 120
 	box.add_child(gap)
@@ -76,7 +82,7 @@ func _ready() -> void:
 		begin = fresh
 	Notice.watch(self)
 	var foot := Label.new()
-	foot.text = "TEST PIECE · %s" % Run.build()
+	foot.text = Run.build()
 	foot.add_theme_font_size_override("font_size", 13)
 	foot.add_theme_color_override("font_color", UI.DIM)
 	foot.add_theme_font_override("font", UI.head())
@@ -85,7 +91,8 @@ func _ready() -> void:
 	foot.offset_top = -44
 	add_child(foot)
 	await get_tree().process_frame
-	box.position = (get_viewport_rect().size - box.size) / 2.0
+	if is_inside_tree():
+		box.position = (get_viewport_rect().size - box.size) / 2.0
 
 
 var choices: Array[Button] = []
@@ -118,6 +125,13 @@ func _go() -> void:
 		get_tree().change_scene_to_file(Run.next_scene())
 
 
+## To Lethemoor's own title.
+func _back() -> void:
+	if is_inside_tree():
+		preload("res://scripts/fp_view.gd").title_done = false
+		get_tree().change_scene_to_file("res://scenes/fp_room.tscn")
+
+
 func _button(words: String, main: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = words
@@ -134,4 +148,4 @@ func _button(words: String, main: bool, cb: Callable) -> Button:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().quit()
+		_back()

@@ -168,6 +168,28 @@ func _go() -> void:
 		say(mid and Run.restore() and Run.chapter == ch and Run.next_scene() == Run.DAWN, "night %d: stored while the step is still being drawn" % ch)
 	Run.forget()
 
+	print("LETHEMOOR'S TITLE")
+	var hints := ConfigFile.new()
+	hints.load("user://lethemoor.cfg")
+	hints.set_value("hints", "on", true)
+	hints.set_value("hints", "seen", ["move"])
+	hints.save("user://lethemoor.cfg")
+	preload("res://scripts/fp_view.gd").title_done = false
+	change_scene_to_file("res://scenes/fp_room.tscn")
+	say(await until(func(): return button("THE SAME STREET TWICE") != null) and button("BEGIN THE NIGHT") != null, "both ways to play are on it")
+	button("THE SAME STREET TWICE").pressed.emit()
+	say(await until(func(): return button("BEGIN") != null) and current_scene.scene_file_path == TITLE, "the second opens the street's own title")
+	button("BEGIN").pressed.emit()
+	await until(func(): return current_scene != null and current_scene.scene_file_path == Run.STREET and current_scene.game != null)
+	await frames(3)
+	current_scene._set_pad(true)
+	hints.load("user://lethemoor.cfg")
+	say(hints.get_value("hints", "on") == true and hints.get_value("hints", "seen") == ["move"] and hints.get_value("controls", "pad") == true, "changing the buttons there leaves Lethemoor's hints alone")
+	await at_the_title()
+	await until(func(): return button("BACK") != null)
+	button("BACK").pressed.emit()
+	say(await until(func(): return button("BEGIN THE NIGHT") != null), "BACK: Lethemoor's title again")
+
 	print("BROWSER")
 	web = SlowBrowser.new()
 	Store.stand_in = web

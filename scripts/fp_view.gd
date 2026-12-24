@@ -188,6 +188,7 @@ var guide_sheet: Control
 var card_ok: Button
 var turn_events: Array = []        # every event of the last turn (field notes check them all)
 var title_begin: Button
+var title_street: Button          # the second way to play, under BEGIN THE NIGHT
 var menu_button: Button
 var menu_sheet: Control
 var report_text_box: TextEdit
@@ -236,6 +237,7 @@ func _ready() -> void:
 	Sound.hook_night()   # before _refresh: track() needs the new night (retry restarts the flame)
 	_refresh()
 	if not title_done:
+		preload("res://scripts/street/street_probe.gd").attach(get_tree())   # ?probe=1 only: CI's Chrome test
 		_show_title()
 	else:
 		_teach()
@@ -2525,32 +2527,40 @@ func _show_title() -> void:
 	begin.pressed.connect(_begin)
 	_center(begin, modal, by, 340)
 	title_begin = begin
+	# the other way to play: two nights on one street (docs/THE_SAME_STREET_TWICE.md)
+	title_street = Button.new()
+	title_street.text = "THE SAME STREET TWICE"
+	title_street.focus_mode = Control.FOCUS_NONE
+	title_street.add_theme_font_size_override("font_size", 20)
+	title_street.size.y = 60
+	title_street.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/street_title.tscn"))
+	_center(title_street, modal, by + 84, 340)
+	# the rest in two halves a row, so everything still fits a short screen
+	var row := func(b: Button, line: int, side: int) -> void:
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 16)
+		b.size = Vector2(166, 54)
+		b.position = Vector2((UI_W - 340) / 2.0 + 174 * side, by + 156 + 62 * line)
+		modal.add_child(b)
 	var guide := Button.new()
 	guide.text = "FIELD GUIDE"
-	guide.focus_mode = Control.FOCUS_NONE
-	guide.size.y = 54
 	guide.pressed.connect(_open_guide)
-	_center(guide, modal, by + 88, 340)
+	row.call(guide, 0, 0)
 	var hints := Button.new()
-	hints.focus_mode = Control.FOCUS_NONE
-	hints.size.y = 54
-	hints.text = "HINTS: " + ("ON" if hints_on else "OFF")
+	hints.text = "HINTS " + ("ON" if hints_on else "OFF")
 	hints.pressed.connect(func():
 		hints_on = not hints_on
-		hints.text = "HINTS: " + ("ON" if hints_on else "OFF")
-		_save_hints())
-	if Record.has(record, Record.DEEPER):
-		# HINTS and DEEPER NIGHT share the row, half each
-		hints.position = Vector2((UI_W - 340) / 2.0, by + 152)
-		hints.size.x = 166
 		hints.text = "HINTS " + ("ON" if hints_on else "OFF")
-		hints.pressed.connect(func(): hints.text = "HINTS " + ("ON" if hints_on else "OFF"))
-		modal.add_child(hints)
+		_save_hints())
+	row.call(hints, 0, 1)
+	var bug := Button.new()
+	bug.text = "REPORT A BUG"
+	bug.add_theme_color_override("font_color", UI.DIM)
+	bug.pressed.connect(_open_report)
+	row.call(bug, 1, 1)
+	if Record.has(record, Record.DEEPER):
 		var deep := Button.new()
 		deep.name = "Deeper"
-		deep.focus_mode = Control.FOCUS_NONE
-		deep.size = Vector2(166, 54)
-		deep.position = Vector2((UI_W - 340) / 2.0 + 174, by + 152)
 		deep.text = "DEEPER " + ("ON" if deep_on else "OFF")
 		if deep_on:
 			UI.lit(deep)
@@ -2558,9 +2568,10 @@ func _show_title() -> void:
 			deep_on = not deep_on
 			_save_record()
 			get_tree().reload_current_scene())
-		modal.add_child(deep)
+		row.call(deep, 1, 0)
 	else:
-		_center(hints, modal, by + 152, 340)
+		bug.position.x = (UI_W - 340) / 2.0
+		bug.size.x = 340
 	var rec_line := Record.summary(record)
 	if rec_line != "":
 		var rl := _label(rec_line.to_upper(), 15, UI.DIM, UI.head())
@@ -2568,13 +2579,6 @@ func _show_title() -> void:
 		rl.add_theme_constant_override("outline_size", 8)
 		rl.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.03, 0.85))
 		_center(rl, modal, by - 34, UI_W)
-	var bug := Button.new()
-	bug.text = "REPORT A BUG"
-	bug.focus_mode = Control.FOCUS_NONE
-	bug.size.y = 54
-	bug.add_theme_color_override("font_color", UI.DIM)
-	bug.pressed.connect(_open_report)
-	_center(bug, modal, by + 216, 340)
 	var foot := _label("Ring the bell before your oil runs out.", 17, UI.DIM, UI.italic())
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center(foot, modal, _ui_h() - 44, UI_W)

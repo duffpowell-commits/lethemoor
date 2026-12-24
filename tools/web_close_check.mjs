@@ -11,6 +11,7 @@ import { extname, join, normalize } from "node:path";
 const dir = process.argv[2] ?? "build/web";
 const chrome = process.env.CHROME ?? "google-chrome";
 const W = 390, H = 844;
+const STREET = "THE SAME STREET TWICE";
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png" };
 const server = createServer((q, r) => {
@@ -59,7 +60,7 @@ class Browser {
 		Object.assign(t, { proc: this.proc, gone: this.gone, at: this.at });
 		await t.join(await (await fetch(`http://127.0.0.1:${this.at}/json/new?${home}`, { method: "PUT" })).json());
 		await t.front();
-		await t.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title in the second tab", 100);
+		await t.toTheStreet();
 		t.saw = t.last;
 		return t;
 	}
@@ -81,8 +82,15 @@ class Browser {
 	async open() {
 		const t = Date.now();
 		await this.start(home);
-		await this.until(s => "BEGIN" in s.buttons || "CONTINUE" in s.buttons, "the title", 100);
+		await this.toTheStreet();
 		console.log(`  (title up after ${Math.round((Date.now() - t) / 1000)} s)`);
+	}
+
+	// Lethemoor's own title comes first; the street is the second choice on it.
+	async toTheStreet() {
+		this.first = await this.until(s => STREET in s.buttons, "the title", 100);
+		await this.press(STREET);
+		await this.until(s => s.scene === "street_title" && ("BEGIN" in s.buttons || "CONTINUE" in s.buttons), "the street's title", 100);
 	}
 
 	note(line) { this.heard.push(String(line).slice(0, 300)); if (this.heard.length > 40) this.heard.splice(20, 1); }
@@ -151,6 +159,18 @@ async function reopen(b) {
 }
 
 const beside = s => s.scene === "street" && s.at?.[0] === 27 && !s.busy;
+
+// Lethemoor is still what opens, and there's a way back to it.
+async function front() {
+	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
+	try {
+		await b.open();
+		say(b.first.scene === "fp_room" && "BEGIN THE NIGHT" in b.first.buttons, `Lethemoor's own title opens first, with the street under it (${b.first.scene})`);
+		await b.press("BACK");
+		const s = await b.until(s => s.scene === "fp_room" && STREET in s.buttons, "Lethemoor's title again");
+		say("BEGIN THE NIGHT" in s.buttons, "BACK goes back to it");
+	} catch (e) { await b.report(); throw e; } finally { await b.kill().catch(() => {}); rmSync(b.profile, { recursive: true, force: true }); }
+}
 
 async function bell(night) {
 	const b = new Browser(mkdtempSync(join(tmpdir(), "street-")));
@@ -282,7 +302,7 @@ for (const r of renderers) {
 	console.log(`WebGL 2 with ${r.join(" ")}: ${gl ?? "none"}`);
 	if (gl) break;
 }
-const jobs = [["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["two tabs", () => tabs(1)], ["two tabs, a walk given up", () => tabs(4)], ["answers", answers]];
+const jobs = [["the title", front], ["night 1", () => bell(1)], ["night 4", () => bell(4)], ["held save", held], ["refused save", refused], ["damaged place", torn], ["two tabs", () => tabs(1)], ["two tabs, a walk given up", () => tabs(4)], ["answers", answers]];
 for (const [name, job] of jobs) {
 	const t = Date.now();
 	try { await job(); } catch (e) { say(false, `${name}: ${e.message}`); if (/the title/.test(e.message)) { console.log("  the game never got going, so the rest can't run"); break; } }
