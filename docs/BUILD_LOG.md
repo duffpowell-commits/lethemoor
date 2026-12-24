@@ -68,7 +68,7 @@ Tick each line when it's built, tested and in the branch.
 - Rules live in `scripts/sim/` and are tested; the view only draws. The newcomer bot may only use what a
   player sees on screen.
 - Rule files (CLAUDE.md rules/guards sections, `.claude/`, `.githooks/`...) are locked: a PR touching
-  them needs Duff's `duff-ok` label. Agents never add it. The "Where things stand" section is free.
+  them is marked RULE CHANGE and says why. (Duff retired the `duff-ok` label on Dec 23, 2026.) The "Where things stand" section is free.
 - Lethemoor keeps its own signing key. Never make or change a key.
 
 ## Log (newest first)
