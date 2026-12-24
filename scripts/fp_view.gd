@@ -18,6 +18,7 @@ const Letters = preload("res://scripts/letters.gd")
 const BuildInfo = preload("res://scripts/build_info.gd")
 const UI = preload("res://scripts/ui_style.gd")
 const Atmos = preload("res://scripts/atmosphere.gd")
+const SmallHead = preload("res://scripts/small_head.gd")
 const SettingsMigrate = preload("res://scripts/settings_migrate.gd")   # one-time settings fix (north-up chart)
 const Perf = preload("res://scripts/perf.gd")
 
@@ -175,6 +176,7 @@ var item_buttons := {}            # HOOK / POUR / SPARK, left edge above the bot
 var letter_mats := {}             # tile -> material, goes pale once read
 var title_report: Button             # the title's quiet "Report a bug" link
 var title_build: Label               # the title's build stamp
+var haze := {}                    # thrall index -> Sprite3D, the breath of cold behind a facing thrall
 var letter_gleams := {}           # tile -> MeshInstance3D: the nail's faint gleam on an unread letter
 var gleam_tex_cache: GradientTexture2D
 var letters_label: Label
@@ -630,6 +632,8 @@ func _build_world() -> void:
 			var body: Node3D = RigHorror.make(rig[0], rig[1])
 			if not stalker:
 				RigHorror.dread(body)   # stretched, drowned grey, veiled (Dec 2)
+				_soften_head(body)
+				_add_haze(thrall_nodes.size())
 			if rig.size() > 2:
 				body.body.rotation.y = rig[2]
 			if body.look and stalker:   # she turns her head further than a person can, and slower to let go
@@ -1035,6 +1039,67 @@ func _refresh_fog() -> void:
 	flame.visible = eff != Fog.Lantern.HOODED
 	if minimap:
 		minimap.queue_redraw()
+
+
+## The hole where a head should be: soft at the rim (a hard black egg reads as a helmet up close), and
+## the skull inside drawn in small so it never shows past the edge when the body turns.
+func _soften_head(body: Node3D) -> void:
+	var veil := body.find_child("Veil", true, false) as MeshInstance3D
+	if veil == null:
+		return
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tALBEDO = vec3(0.0);\n\tALPHA = smoothstep(0.05, 0.85, dot(normalize(NORMAL), normalize(VIEW)));\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	veil.material_override = m
+	veil.mesh.radius *= 0.8
+	veil.mesh.height *= 0.86
+	veil.mesh.radial_segments = 20
+	veil.mesh.rings = 12
+	body.skeleton.add_child(SmallHead.new())
+
+
+## A breath of cold haze behind each of them. Their heads are a hole in the night, so against a black
+## street they read as headless, not faceless: the haze is what the hole is cut out of. Look only.
+func _add_haze(i: int) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.30, 0.42, 0.52, 1.0))
+	g.set_color(1, Color(0.30, 0.42, 0.52, 0.0))
+	var tx := GradientTexture2D.new()
+	tx.gradient = g
+	tx.fill = GradientTexture2D.FILL_RADIAL
+	tx.fill_from = Vector2(0.5, 0.5)
+	tx.fill_to = Vector2(1.0, 0.5)
+	tx.width = 64
+	tx.height = 64
+	var sp := Sprite3D.new()
+	sp.texture = tx
+	sp.pixel_size = 0.036
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	sp.shaded = false
+	sp.render_priority = -1
+	sp.visible = false
+	add_child(sp)
+	haze[i] = sp
+
+
+## How strong the haze behind this one is while you can see it.
+func _haze_want(_i: int) -> float:
+	return 0.24
+
+
+func _drift_haze(delta: float) -> void:
+	for i: int in haze:
+		var th: Dictionary = game.thralls[i]
+		var on: bool = thrall_nodes[i].visible and not th.get("gone", false) and not th.get("lying", false)
+		var sp: Sprite3D = haze[i]
+		var want: float = _haze_want(i) if on else 0.0
+		sp.modulate.a = move_toward(sp.modulate.a if sp.visible else 0.0, want, delta * 1.2)
+		sp.visible = sp.modulate.a > 0.01
+		var away: Vector3 = thrall_nodes[i].global_position - cam.global_position
+		away.y = 0.0
+		sp.global_position = thrall_nodes[i].global_position + away.normalized() * 0.45 + Vector3(0, 0.8 if game.down(i) else 1.45, 0)
 
 
 ## Soft radial dot (white centre to clear edge) for small unshaded glints.
@@ -1596,6 +1661,7 @@ func _process(delta: float) -> void:
 			map_rot = want if capture_mode else lerp_angle(map_rot, want, 1.0 - exp(-delta * 9.0))
 			minimap.queue_redraw()
 	_flicker_fires()
+	_drift_haze(delta)
 	if hook_ready and item_buttons:   # HOOK IT breathes while something is in reach
 		var k := 0.75 + 0.25 * sin(t * 9.0)
 		item_buttons.hook.modulate = Color(1.0, k, k * 0.8)

@@ -7,7 +7,6 @@ const StreetNight = preload("res://scripts/street/street_night.gd")
 const Pages = preload("res://scripts/street/street_pages.gd")
 const Run = preload("res://scripts/street/street_run.gd")
 const Reach = preload("res://scripts/street/reach_arm.gd")
-const SmallHead = preload("res://scripts/street/small_head.gd")
 const TITLE := "res://scenes/street_title.tscn"
 const Notice = preload("res://scripts/street/street_notice.gd")
 const DAWN := "res://scenes/street_dawn.tscn"
@@ -21,7 +20,6 @@ var shape_light: OmniLight3D     # cold light behind the nearest shape
 var bell_light: OmniLight3D
 var bell_wash: OmniLight3D
 var lamp_glow := {}              # lamp tile -> [OmniLight3D, flame MeshInstance3D]
-var haze := {}                   # thrall index -> Sprite3D
 var reach: SkeletonModifier3D
 var coin_node: Node3D
 var act_button: Button           # READ / TAKE THE COIN
@@ -87,11 +85,6 @@ func _fade_in(words: String) -> void:
 # ---------------------------------------------------------------- the street
 
 func _dress_street() -> void:
-	for i: int in thrall_rigs:
-		var body: Node3D = thrall_rigs[i]
-		if game.thralls[i].kind == "thrall":
-			_soften_head(body)
-			_add_haze(i)
 	shape_light = _lamp_light(COLD, 2.6, 4.2)
 	bell_light = _lamp_light(WARM, 2.6, 3.2)
 	bell_wash = _lamp_light(COLD, 0.9, 2.8)
@@ -123,49 +116,6 @@ func _dress_street() -> void:
 		lamp_glow[p] = [l, fire]
 
 
-## The hole where a head should be: soft at the rim (a hard black egg reads as a helmet up close), and
-## the skull inside drawn in small so it never shows past the edge when the body turns.
-func _soften_head(body: Node3D) -> void:
-	var veil := body.find_child("Veil", true, false) as MeshInstance3D
-	if veil == null:
-		return
-	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, shadows_disabled, depth_draw_never;\nvoid fragment() {\n\tALBEDO = vec3(0.0);\n\tALPHA = smoothstep(0.05, 0.85, dot(normalize(NORMAL), normalize(VIEW)));\n}\n"
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	veil.material_override = m
-	veil.mesh.radius *= 0.8
-	veil.mesh.height *= 0.86
-	veil.mesh.radial_segments = 20
-	veil.mesh.rings = 12
-	body.skeleton.add_child(SmallHead.new())
-
-
-## A breath of cold haze behind each of them. Their heads are a hole in the night, so against a black
-## street they read as headless, not faceless: the haze is what the hole is cut out of. Look only.
-func _add_haze(i: int) -> void:
-	var g := Gradient.new()
-	g.set_color(0, Color(0.30, 0.42, 0.52, 1.0))
-	g.set_color(1, Color(0.30, 0.42, 0.52, 0.0))
-	var tx := GradientTexture2D.new()
-	tx.gradient = g
-	tx.fill = GradientTexture2D.FILL_RADIAL
-	tx.fill_from = Vector2(0.5, 0.5)
-	tx.fill_to = Vector2(1.0, 0.5)
-	tx.width = 64
-	tx.height = 64
-	var sp := Sprite3D.new()
-	sp.texture = tx
-	sp.pixel_size = 0.036
-	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sp.shaded = false
-	sp.render_priority = -1
-	sp.visible = false
-	add_child(sp)
-	haze[i] = sp
-
-
 ## The chart knows stone and lamps. It has nothing to say about the ones who only stand there, and it
 ## keeps its ink inside its own rim (a lit lamp shows a body from twelve tiles off).
 func _draw_map() -> void:
@@ -179,17 +129,11 @@ func _draw_map() -> void:
 		th.gone = false
 
 
-func _drift_haze(delta: float) -> void:
-	for i: int in haze:
-		var th: Dictionary = game.thralls[i]
-		var on: bool = thrall_nodes[i].visible and not th.gone and not th.lying and (ending or not th.get("waits", false))
-		var sp: Sprite3D = haze[i]
-		var want: float = (0.42 if shapes.has(i) else 0.24) if on else 0.0
-		sp.modulate.a = move_toward(sp.modulate.a if sp.visible else 0.0, want, delta * 1.2)
-		sp.visible = sp.modulate.a > 0.01
-		var away: Vector3 = thrall_nodes[i].global_position - cam.global_position
-		away.y = 0.0
-		sp.global_position = thrall_nodes[i].global_position + away.normalized() * 0.45 + Vector3(0, 0.8 if game.down(i) else 1.45, 0)
+## A shape past the light stands out a little more; one under its lamp needs none.
+func _haze_want(i: int) -> float:
+	if game.thralls[i].get("waits", false) and not ending:
+		return 0.0
+	return 0.42 if shapes.has(i) else super._haze_want(i)
 
 
 func _lamp_light(c: Color, e: float, r: float) -> OmniLight3D:
@@ -350,7 +294,6 @@ func _open_hand() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	_drift_haze(delta)
 	if coin_node and coin_node.visible:
 		var wrist: Vector3 = reach.wrist
 		var up := (Vector3.UP + (cam.global_position - wrist).normalized() * 0.9).normalized()
