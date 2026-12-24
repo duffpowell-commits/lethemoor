@@ -132,18 +132,6 @@ func set_lantern(s: int) -> void:
 			th.lifted = open_light() and _sees_light(th)
 
 
-## A letter on your tile, read at NORMAL or brighter: no turn, no oil (Duff's letter rule, Dec 12).
-func can_read() -> bool:
-	return not over() and open_light() and room.letters.has(hunter) and not letters_read.has(hunter)
-
-
-func read_letter() -> bool:
-	if not can_read():
-		return false
-	letters_read.append(hunter)
-	return true
-
-
 ## Turning round is one turn here, not two: it's how you look behind you, and stopping halfway at
 ## every sound left you staring at a wall. (fp_view asks for two quarter turns; the second is nothing.)
 func turn_by(side: int) -> Array:
@@ -158,12 +146,13 @@ func turn_by(side: int) -> Array:
 	return super.turn_by(side)
 
 
-func _end_turn(events: Array) -> Array:
+## This street has its own oil rule, whatever One Night's is (TURN_BURNS): a turn is free on night one and
+## costs on night four. In lamplight nothing burns.
+func _end_turn(events: Array, _burns := true) -> Array:
 	var lit := open_light()
-	if _free or in_lamplight():
-		oil += Fog.OIL_COST[effective()]      # paid back before it burns: the last drop never goes out for a moment
+	var burns := not (_free or in_lamplight())
 	_free = false
-	var out: Array = super._end_turn(events)
+	var out: Array = super._end_turn(events, burns)
 	if over():
 		return out
 	if chapter == 4 and not lit:
@@ -443,6 +432,8 @@ func return_to_lamps() -> void:
 	for th in thralls:
 		if th.has("home") and th.kind == "thrall":
 			th.gone = false
+			th.felled = false      # even the ones you put down for good
+			th.stun = 0
 			th.lifted = false
 			th.pos = LAST_SIGHT.get(th.home, th.home)
 			th.waits = true

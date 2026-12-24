@@ -90,7 +90,6 @@ func _dress_street() -> void:
 	for i: int in thrall_rigs:
 		var body: Node3D = thrall_rigs[i]
 		if game.thralls[i].kind == "thrall":
-			RigHorror.dread(body)
 			_soften_head(body)
 			_add_haze(i)
 	shape_light = _lamp_light(COLD, 2.6, 4.2)
@@ -409,10 +408,11 @@ func _refresh_hud() -> void:
 		status_label.text = "You reach for the rope."
 	if act_button == null:
 		return
+	item_buttons.read.visible = false       # READ THE PAGE does it here
 	item_buttons.pour.visible = false
 	item_buttons.spark.visible = false
 	if item_buttons.hook.visible:
-		item_buttons.hook.position = Vector2(14, _ui_h() - _bh() - 76)
+		item_buttons.hook.position = Vector2(12, _ui_h() - _bh() - 12 - ITEM_SIZE.y)
 	turn_button.position = Vector2(UI_W - 118, _ui_h() - _bh() - 76)
 	turn_button.visible = not game.over()
 	act_button.position = Vector2((UI_W - 250) / 2.0 - 4, _ui_h() - _bh() - 76)
@@ -496,7 +496,7 @@ func _do_act() -> void:
 		status_label.text = "It is cold, and older than anyone you know. The hand stays open."
 	elif game.can_read():
 		var tile: Vector2i = game.hunter
-		if game.read_letter():
+		if not game.read_letter().is_empty():
 			Sound.hook_sfx("letter")
 			_page_at(tile)
 
@@ -755,7 +755,7 @@ func _load_hints() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://lethemoor.cfg") == OK:
 		pad_on = cfg.get_value("controls", "pad", false)
-		map_north_up = cfg.get_value("controls", "map_north_up", false)
+		map_north_up = cfg.get_value("controls", "map_north_up", true)
 
 
 ## The buttons and the map are shared with One Night. Its hints aren't ours: this piece has none, and saving
@@ -765,6 +765,7 @@ func _save_hints() -> void:
 	cfg.load("user://lethemoor.cfg")
 	cfg.set_value("controls", "pad", pad_on)
 	cfg.set_value("controls", "map_north_up", map_north_up)
+	SettingsMigrate.mark(cfg)
 	cfg.save("user://lethemoor.cfg")
 
 
