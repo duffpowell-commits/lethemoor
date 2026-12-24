@@ -424,7 +424,7 @@ func _refresh_hud() -> void:
 	act_button.text = what
 	act_button.visible = what != "" and not busy
 	if act_button.visible and item_buttons.hook.visible:
-		act_button.position.y -= 74
+		act_button.position.y -= 92      # clear of the taller hook plate
 	var s := _street_line()
 	if s != "":
 		status_label.text = s

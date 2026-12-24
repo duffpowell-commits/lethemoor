@@ -1521,6 +1521,28 @@ func test_street_turning() -> void:
 	check(b.facing == -f and b.turn == 1, "turning round is one turn")
 
 
+## One Night never charges oil for a turn; the street keeps its own rule. The hook is the same tool in both.
+func test_street_and_the_december_rules() -> void:
+	var b = Street.begin(4)
+	b.set_lantern(1)
+	b.lit_lamps.clear()              # out of the lamplight, where nothing burns
+	b.turn_by(1)
+	check(b.oil == Street.START[4] - 1, "night four: a turn still costs oil")
+	var one = Night.start("#####\n#H..#\n#####")
+	var was: int = one.oil
+	one.turn_by(1)
+	check(one.oil == was, "One Night: it doesn't")
+	var g = Street.begin(4)
+	var i: int = g.thralls.find_custom(func(t): return t.waits)
+	g.thralls[i].waits = false
+	for k in Night.HOOK_FELL:
+		g.hunter = g.thralls[i].pos - g.facing
+		g.hook()
+	check(g.thralls[i].gone and g.thralls[i].felled, "the second hit puts one down for good here too")
+	g.return_to_lamps()
+	check(not g.thralls[i].gone and not g.thralls[i].felled and g.thralls[i].waits, "and after the bell it stands under its lamp again")
+
+
 func test_street_waiting_ones() -> void:
 	var g = Street.begin(4)
 	g.set_lantern(0)
