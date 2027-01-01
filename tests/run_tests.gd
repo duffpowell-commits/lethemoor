@@ -2087,3 +2087,41 @@ func test_read_letter_button_is_free() -> void:
 	m.set_lantern(Fog.Lantern.HOODED)
 	m.step_dir(m.facing)
 	check(not m.can_read(), "hooded, you can't read in the dark")
+
+# Keep the full shipped set, including names assembled by _tex(), letter pages and normal maps.
+func test_art_survives_export_filters() -> void:
+	var names := [
+		"app_icon", "app_icon_192", "app_icon_bg_432", "app_icon_fg_432", "app_icon_mono_432",
+		"bearer48", "bearer48_glow", "bearer48_n", "bearer64", "bearer64_glow", "bearer64_n",
+		"blood_pool", "canva_bearer48", "canva_bearer48_glow", "canva_bearer48_n", "canva_bearer64",
+		"canva_bearer64_glow", "canva_bearer64_n", "canva_bearer80", "canva_bearer80_glow",
+		"canva_bearer80_n", "canva_bearer96", "canva_bearer96_glow", "canva_bearer96_n", "decal_fire",
+		"decal_oilslick", "deck_wood", "deck_wood_n", "exit", "fire_sheet", "floor_0", "floor_1",
+		"floor_2", "floor_3", "floor_stone", "floor_stone_n", "floor_stone_r", "floor_wet",
+		"floor_wet_n", "fp_iron", "fp_iron_n", "fp_leather", "fp_leather_n", "fp_pole_wood",
+		"fp_pole_wood_n", "fp_wool", "fp_wool_n", "fx_blood_screen", "hand_hook", "hand_lantern",
+		"hand_lantern_bright", "hand_lantern_hooded", "harbor_crate_wood", "hunter", "hunter48",
+		"hunter48_glow", "hunter48_n", "lamp", "letter_nailed", "letters/page_1", "letters/page_2",
+		"letters/page_3", "map_parchment", "prop_boathook", "prop_flask", "puddle_reflection",
+		"sky_night", "stalker_bride", "thrall", "thrall_dockwoman", "thrall_hooded",
+		"thrall_lunge_nightmare", "thrall_nightmare", "title_keyart", "wall_damask", "wall_face_0",
+		"wall_face_1", "wall_granite", "wall_paper", "wall_top",
+	]
+	var presets := ConfigFile.new()
+	if presets.load("res://export_presets.cfg") != OK:
+		check(false, "could not read export presets")
+		return
+	var platforms := []
+	for section in presets.get_sections():
+		if not presets.has_section_key(section, "platform"):
+			continue
+		var platform: String = presets.get_value(section, "platform")
+		platforms.append(platform)
+		var filters: String = presets.get_value(section, "exclude_filter", "")
+		for art in names:
+			var path := "assets/art/%s.png" % art
+			check(ResourceLoader.exists("res://" + path), "missing art: " + path)
+			for pattern in filters.split(",", false):
+				var glob := pattern.strip_edges().trim_prefix("res://")
+				check(not path.matchn(glob), "%s excludes %s via %s" % [platform, path, glob])
+	check("Web" in platforms and "Android" in platforms, "expected both Web and Android presets")
